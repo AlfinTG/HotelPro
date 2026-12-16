@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import AccountNav from '../components/AccountNav';
 import { ErrorNote, Spinner } from '../components/ui';
+import { initials } from '../utils/format';
 
 export default function Profile() {
   const { user, setAndStoreUser, logout } = useAuth();
@@ -73,11 +74,33 @@ export default function Profile() {
             <div>
               <div className="eyebrow">Account</div>
               <h1 style={{ fontSize: 'clamp(1.7rem, 3vw, 2.2rem)', marginBottom: 4 }}>Profile &amp; password</h1>
-              <p className="muted" style={{ margin: 0 }}>Your guest details are used to pre-fill bookings.</p>
+              <p className="muted" style={{ margin: 0 }}>
+                {user.role === 'guest'
+                  ? 'Your guest details are used to pre-fill bookings.'
+                  : 'Your account details for the hotel desk.'}
+              </p>
             </div>
 
+            <section className="card card-pad">
+              <div className="row" style={{ gap: 14, alignItems: 'center' }}>
+                <span className="avatar" style={{ width: 52, height: 52, fontSize: '1.1rem' }}>{initials(user.name)}</span>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <strong style={{ display: 'block', fontSize: '1.05rem' }}>{user.name}</strong>
+                  <span className="tiny muted" style={{ display: 'block', wordBreak: 'break-word' }}>{user.email}</span>
+                  <div className="chip-row" style={{ marginTop: 6 }}>
+                    <span className="badge badge-accent">
+                      {user.role === 'guest' ? 'Guest account' : user.role === 'admin' ? 'Hotel admin' : 'Hotel staff'}
+                    </span>
+                    {user.hotel && user.hotel.name && (
+                      <span className="chip">{user.hotel.name}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+
             <section className="card card-pad stack">
-              <h3>Your details</h3>
+              <h3 style={{ margin: 0 }}>Your details</h3>
               <form className="stack" onSubmit={saveProfile}>
                 <div className="field">
                   <label htmlFor="pr-email">Email</label>
@@ -96,12 +119,9 @@ export default function Profile() {
                     {profileErrors.phone && <span className="error">{profileErrors.phone}</span>}
                   </div>
                 </div>
-                <div className="tiny muted">
-                  Account type: <strong>{user.role === 'guest' ? 'Guest' : user.role === 'admin' ? 'Hotel admin' : 'Hotel staff'}</strong>
-                  {user.hotel ? ` · ${user.hotel.name}` : ''}
-                </div>
+
                 {profileError && <ErrorNote message={profileError} />}
-                <div>
+                <div className="row" style={{ justifyContent: 'flex-end' }}>
                   <button type="submit" className="btn btn-primary" disabled={savingProfile}>
                     {savingProfile ? <Spinner light /> : null} Save changes
                   </button>

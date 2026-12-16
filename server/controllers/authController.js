@@ -66,7 +66,7 @@ const register = asyncHandler(async (req, res) => {
 /** POST /api/auth/login */
 const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
-  const user = await User.findOne({ email }).select('+passwordHash');
+  const user = await User.findOne({ email }).select('+passwordHash').populate('hotel', 'name slug area address');
   const invalid = () => new ApiError(401, 'Invalid email or password.', 'BAD_CREDENTIALS');
   if (!user) throw invalid();
   const ok = await comparePassword(password, user.passwordHash);
@@ -83,6 +83,7 @@ const login = asyncHandler(async (req, res) => {
 
 /** GET /api/auth/me */
 const getMe = asyncHandler(async (req, res) => {
+  await req.user.populate('hotel', 'name slug area address');
   res.json({ user: req.user.toSafeObject() });
 });
 
@@ -91,6 +92,7 @@ const updateMe = asyncHandler(async (req, res) => {
   req.user.name = req.body.name;
   req.user.phone = req.body.phone;
   await req.user.save();
+  await req.user.populate('hotel', 'name slug area address');
   res.json({ message: 'Profile updated.', user: req.user.toSafeObject() });
 });
 

@@ -8,15 +8,16 @@ export default function AccountNav() {
   return (
     <aside className="account-nav" aria-label="Account navigation">
       <div className="card card-pad" style={{ marginBottom: 12 }}>
-        <div className="row" style={{ gap: 10 }}>
-          <span className="avatar" style={{ width: 40, height: 40, fontSize: '0.9rem' }}>{initials(user.name)}</span>
-          <div style={{ minWidth: 0 }}>
-            <strong style={{ display: 'block', fontSize: '0.94rem' }}>{user.name}</strong>
-            <span className="tiny muted" style={{ wordBreak: 'break-all' }}>{user.email}</span>
+        <div className="row" style={{ gap: 12, alignItems: 'center', flexWrap: 'nowrap' }}>
+          <span className="avatar" style={{ width: 44, height: 44, fontSize: '1rem', flex: 'none' }}>{initials(user.name)}</span>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <strong style={{ display: 'block', fontSize: '0.95rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.name}</strong>
+            <span className="tiny muted" style={{ display: 'block', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{user.email}</span>
           </div>
         </div>
         <div className="tiny muted" style={{ marginTop: 8 }}>
-          {user.role === 'guest' ? 'Guest account' : user.role === 'admin' ? 'Hotel admin account' : 'Hotel staff account'}
+          {user.role === 'guest' ? 'Guest account' : user.role === 'admin' ? 'Hotel admin' : 'Hotel staff'}
+          {user.hotel && user.hotel.name ? ` · ${user.hotel.name}` : ''}
         </div>
       </div>
       <NavLink to="/account/bookings" className={({ isActive }) => (isActive ? 'active' : '')}>

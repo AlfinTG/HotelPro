@@ -2019,7 +2019,17 @@ table.data tr:hover td {
   .account-nav {
     position: static;
     flex-direction: row;
+    flex-wrap: wrap;
     overflow-x: auto;
+    gap: 8px;
+  }
+  .account-nav .card {
+    flex: 1 1 100%;
+    margin-bottom: 4px;
+  }
+  .account-nav a,
+  .account-nav button {
+    flex: 0 0 auto;
   }
   .hotel-hero {
     height: 300px;
