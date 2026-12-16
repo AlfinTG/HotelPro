@@ -152,7 +152,7 @@ MONGO_URI="mongodb+srv://..." JWT_SECRET="..." npm run seed
 
 Atlas checklist: create a free M0 cluster, add a database user, allow network access from Render (or temporarily `0.0.0.0/0` for the demo), copy the connection string into `MONGO_URI` with `/hotelpro` as the database name, and append `?retryWrites=true&w=majority` as shown in the Atlas connect dialog.
 
-**Live demo:** add the deployed URL here after the first deployment.
+**Live demo:** https://hotelpro-s7js.onrender.com
 
 ## Project structure
 
