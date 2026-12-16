@@ -1,4 +1,4 @@
-# HotelPro — Indore hotel guide and hotel desk (demo)
+# HotelPro — Indore hotel discovery and hotel desk (MERN full-stack course project)
 
 HotelPro is a MERN-stack course project with two sides that share one API and one database:
 

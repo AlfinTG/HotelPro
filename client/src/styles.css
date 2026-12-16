@@ -188,8 +188,7 @@ small {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(250, 247, 241, 0.92);
-  backdrop-filter: blur(10px);
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
 .site-header-inner {
@@ -675,7 +674,7 @@ small {
   gap: 6px;
   padding: 20px;
   border-radius: var(--radius);
-  background: linear-gradient(160deg, #1a332a, #14261f 65%);
+  background: #1a332a;
   color: #f4eee2;
   min-height: 180px;
   border: 1px solid #243f34;
@@ -898,6 +897,10 @@ small {
   grid-template-columns: 1fr 330px;
   gap: 28px;
   align-items: start;
+  min-width: 0;
+}
+.detail-layout > * {
+  min-width: 0;
 }
 .booking-widget {
   position: sticky;
@@ -1258,6 +1261,7 @@ small {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 20px;
+  min-width: 0;
 }
 .panel-head {
   display: flex;
@@ -1273,8 +1277,13 @@ small {
 }
 .table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
   margin: 0 -20px;
   padding: 0 20px;
+}
+.table-wrap table {
+  min-width: 0;
 }
 table.data {
   width: 100%;
@@ -1449,14 +1458,17 @@ table.data tr:hover td {
 
 /* Skeletons, empty states */
 .skeleton {
-  background: linear-gradient(90deg, #ece7dd 25%, #f5f1e9 50%, #ece7dd 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.3s infinite linear;
+  background: var(--paper-2);
+  animation: pulse 1.3s infinite ease-in-out;
   border-radius: 10px;
 }
-@keyframes shimmer {
-  to {
-    background-position: -200% 0;
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
   }
 }
 .skeleton-card {
@@ -1811,6 +1823,7 @@ table.data tr:hover td {
   }
   .staff-main {
     padding: 18px 16px 44px;
+    min-width: 0;
   }
 }
 
