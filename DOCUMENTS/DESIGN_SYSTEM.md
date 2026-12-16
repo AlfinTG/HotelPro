@@ -6,7 +6,7 @@ The client uses one hand-written stylesheet (`client/src/styles.css`) and a smal
 
 - **Mood:** warm, editorial, trustworthy. Cream paper background, deep forest-green ink, terracotta accent, muted gold highlights.
 - **Type:** `Fraunces` (serif, display) for headings, prices and big numbers; `Inter` (sans) for body, labels and controls. Both load from Google Fonts in `client/index.html` with system fallbacks.
-- **Shape:** rounded cards (14px radius, 22px for hero panels), thin warm-grey borders, soft shadows. No heavy gradients except the dark offer cards and the staff call-to-action panel.
+- **Shape:** rounded cards (14px radius, 22px for hero panels), thin warm-grey borders, soft shadows. Flat solid colours only; no gradients and no glass or blur effects, so the UI reads as hand-built rather than AI-generated.
 
 ### Colour tokens (`:root`)
 
