@@ -1,147 +1,168 @@
-# Architecture — Hotel Management
+# Architecture
 
-## 1. Status and principles
+## 1. Overview
 
-This is the proposed implementation architecture based on the source documents. The source specifies a React/Vite client, Node.js/Express backend, MongoDB/Mongoose persistence, Axios requests, JWT authentication, password hashing, and an MVC-style organization. It does not contain an existing application codebase, so exact file names and routes must be confirmed during implementation.
-
-Architecture principles:
-
-- Keep the project small and comprehensible for a full-stack course submission.
-- Preserve the documented customer/admin flows and UI reference.
-- Separate React UI, HTTP/API calls, Express routes/controllers, and Mongoose models.
-- Validate important data at the server boundary.
-- Do not add frameworks or services without a clear need.
-- Keep documentation recommendations distinct from source facts; mismatches are in `DECISIONS_AND_CONFLICTS.md`.
-
-## 2. Technical architecture concepts from the source
-
-The original Technical Architecture document names these logical components: **User Interface**, **Web Server**, **API Gateway**, **Authentication**, and **Database**. It describes the API Gateway as a double entry point for user/admin requests that routes requests to their services. The source does not identify a separate gateway product or separately deployed gateway service.
-
-**Proposed mapping:** the React/Vite application is the User Interface; the Node.js/Express application is the Web Server and API entry point; Express routes plus JWT/role middleware route customer/admin requests; Mongoose/MongoDB handle persistence. This keeps the architecture simple while representing the logical responsibilities in the source. Do not add a separate gateway service unless the owner/evaluator explicitly expects one.
-
-## 3. High-level components
-
-```mermaid
-flowchart LR
-    Browser[React + Vite frontend]
-    API[Express API]
-    Auth[Auth middleware / role checks]
-    Controllers[Controllers / business rules]
-    Models[Mongoose models]
-    DB[(MongoDB)]
-    Browser -->|Axios HTTP requests| API
-    API --> Auth
-    Auth --> Controllers
-    Controllers --> Models
-    Models --> DB
+```
+┌──────────────────────────────┐        ┌──────────────────────────────────────┐        ┌──────────────┐
+│  React 18 + Vite (client/)   │  HTTPS │  Express 4 API (server/)             │  TCP   │  MongoDB     │
+│  - Guest site                │ ─────▶ │  /api/auth  /api/hotels  /api/bookings│ ─────▶ │  (local or   │
+│  - Hotel desk (/staff)       │  JSON  │  /api/staff  /api/offers  /api/health │        │   Atlas M0)  │
+│  - Served from client/dist   │        │  Serves client/dist in production    │        │              │
+└──────────────────────────────┘        └──────────────────────────────────────┘        └──────────────┘
 ```
 
-### Frontend
+- **One deployable service.** In production, Express serves the API under `/api` and the built React single-page app from `client/dist` for every other GET route. The browser talks to the same origin, so no CORS setup is needed in production.
+- **Development.** Vite runs on port 5173 and proxies nothing; the client calls `http://localhost:8001` through `VITE_API_BASE_URL` (or the dev default in `client/src/utils/api.js`). The server allows the Vite origins through CORS (`CLIENT_ORIGIN` overrides the list).
 
-Responsibilities:
-- Public pages and navigation.
-- Login and registration forms.
-- Customer dashboard, room listing, booking dates and booking history.
-- Admin tab interface: All Bookings, All Rooms, Add Room and All Users.
-- Call API functions through a shared Axios service/module.
-- Handle token/session state and display loading, empty, success and error states.
+## 2. Server structure
 
-Technologies explicitly referenced: React, Vite, JSX, CSS, Bootstrap, Axios and `mdb-react-ui-kit`; additional UI packages are listed in notes but should not all be installed automatically. The course material specifically names MDBTabs for the admin interface.
-
-### Backend
-
-Responsibilities:
-- Express application setup and middleware.
-- Authentication and authorization.
-- Room query and creation.
-- Booking creation, availability validation, history and cancellation.
-- Admin data access for bookings, rooms and users.
-- Centralized error responses and data validation.
-
-Technologies referenced: Node.js, Express, Mongoose, `bcryptjs`, `jsonwebtoken`, `cors`, `dotenv`, `multer`, Nodemon, and `body-parser` in the backend screenshot. Multer is relevant only if local file uploads are actually implemented; a remote image URL input may be simpler if the source/rubric does not require file upload.
-
-### Database
-
-MongoDB via Mongoose. Source entities are User, Room and Booking. `DATABASE.md` captures attributes and relationships; raw card storage shown in the ER diagram is explicitly not to be implemented without a safe provider-based design.
-
-## 4. Suggested folder structure
-
-The following is a **proposed normalized structure**, not a claim about current source files. The source alternates `Client/Server`, `client/server`, and uses both `server.js` and `index.js`.
-
-```text
-HotelManagement/
-├── client/
-│   ├── public/
-│   ├── src/
-│   │   ├── assets/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── services/        # Axios/API calls
-│   │   ├── context/         # optional auth/session context
-│   │   ├── routes/          # public/protected route handling
-│   │   ├── utils/
-│   │   ├── App.jsx
-│   │   └── main.jsx
-│   ├── package.json
-│   └── .env.example
-├── server/
-│   ├── config/              # Mongo connection/config
-│   ├── models/              # User, Room, Booking
-│   ├── controllers/         # request/business logic
-│   ├── routes/              # route definitions
-│   ├── middleware/          # auth, roles, validation, errors
-│   ├── utils/
-│   ├── index.js             # proposed entry point; see conflicts log
-│   ├── package.json
-│   └── .env.example
-├── reference-assets/        # supplied reference screenshots
-├── README.md
-└── docs at repository root
+```
+server/
+├── index.js               app setup, CORS, JSON limit, /api/health, static site, SPA fallback, error handlers, start
+├── config/db.js           Mongoose connection (MONGO_URI), never logs credentials
+├── routes/
+│   ├── index.js           mounts /auth, public routes at /, /bookings, /staff
+│   ├── authRoutes.js      register, login (rate-limited), me, update me, change password
+│   ├── publicRoutes.js    offers, hotels/meta, hotels, hotels/:slug, availability, room-types/:id
+│   ├── bookingRoutes.js   all require auth: create, mine, :id, :id/cancel, :id/invoice
+│   └── staffRoutes.js     all require auth + staff: front desk, rooms, guests, inventory, reports, users (admin)
+├── middleware/
+│   ├── auth.js            authMiddleware, requireRole, requireStaff, requireHotelAdmin
+│   ├── validate.js        Zod body/query validation
+│   └── error.js           ApiError, asyncHandler, errorHandler, notFoundHandler
+├── controllers/
+│   ├── authController.js      register/login/me/profile/password
+│   ├── publicController.js    public hotel, availability, room type, offers, meta
+│   ├── bookingController.js   guest bookings, cancel, invoice
+│   ├── staffController.js     front desk, booking actions, room board, guests, staff accounts
+│   └── inventoryController.js room types, physical rooms, offers, reports
+├── services/
+│   ├── availability.js    atomic room allocation, release, availability count, overlap filter
+│   ├── bookingService.js  create/confirm/cancel/assign/check-in/check-out core logic
+│   └── reports.js         MongoDB aggregation for occupancy, revenue, ADR
+├── models/                User, Hotel, RoomType, Room, Offer, Booking, HousekeepingLog
+├── utils/
+│   ├── dates.js           IST "today", date-only parsing/formatting, addDays, eachNight, diffDays
+│   ├── pricing.js         computeQuote, checkOfferEligibility, GST slabs, round2, MAX_NIGHTS
+│   ├── auth.js            bcrypt hash/compare, JWT sign/verify
+│   ├── references.js      booking reference, payment reference, invoice number
+│   └── serializers.js     API shapes for hotel, room type, offer, price, booking
+├── scripts/
+│   ├── seedDataset.js     hotels, room types, offers, guest names, demo staff, photo IDs
+│   └── seed.js            deterministic seed generator
+└── tests/                 89 tests using node:test and a real MongoDB test database
 ```
 
-## 5. MVC responsibility map
+### Request pipeline
 
-- **Model layer:** Mongoose schemas and database operations.
-- **Controller layer:** input handling, validation, business rules and response status/body.
-- **Routing layer:** HTTP path/method declarations and associated middleware/controller.
-- **Frontend view layer:** React pages/components that render state and call API services.
+1. `express.json({ limit: '100kb' })` parses JSON bodies.
+2. Route-level middleware validates input with Zod (`validateBody` / `validateQuery`).
+3. `authMiddleware` reads the Bearer token, verifies it, loads the user from the database (so deactivation and role changes apply at once) and sets `req.user`.
+4. `requireStaff` checks role `staff`/`admin` and a linked hotel, then sets `req.hotelId`. Every staff query filters by `req.hotelId`.
+5. `requireHotelAdmin` additionally requires role `admin`.
+6. Controllers call services and return JSON. Errors are thrown as `ApiError(status, message, code)` and handled by `errorHandler`:
+   - `{ message, code?, errors? }` where `errors` is a field → message map from Zod.
+   - Unknown errors return `500 { message: 'Something went wrong on the server.', code: 'SERVER_ERROR' }` and are logged without secrets.
 
-This follows the source MVC document, which describes models as data/schema logic, controllers as request-processing logic, and routes as HTTP entry points.
+## 3. Client structure
 
-## 6. Core data flow
+```
+client/src/
+├── main.jsx               React root, BrowserRouter, AuthProvider, ToastProvider
+├── App.jsx                routes + scroll-to-top
+├── styles.css             full design system (no UI framework)
+├── utils/api.js           Axios instance, token header, 401 cleanup, errorMessage, fieldErrors
+├── utils/format.js        INR/date formatting, status labels, IST date helpers
+├── context/AuthContext.jsx  token + user in localStorage, /api/auth/me on load, login/logout
+├── context/ToastContext.jsx toast stack (success / error / info)
+├── components/
+│   ├── SiteLayout.jsx     demo strip, header/nav, footer, <Outlet/>
+│   ├── StaffLayout.jsx    dark sidebar (desktop) or pill nav (narrow), hotel name, sign out
+│   ├── RouteGuards.jsx    ProtectedRoute, StaffRoute, AdminOnly
+│   ├── SearchBar.jsx      dates, guests, area search with client-side date checks
+│   ├── HotelCard.jsx      hotel card
+│   ├── AccountNav.jsx     guest account side navigation
+│   ├── StaffBookingModal.jsx  booking detail + allowed actions for staff
+│   └── ui.jsx             Spinner, PageLoader, EmptyState, ErrorNote, Modal, Field, StatusBadge, DemoNote, PageHead, PriceBreakdown
+└── pages/
+    ├── Home, Hotels, HotelDetail, RoomDetail, Checkout, Login, Register
+    ├── BookingDetail, MyBookings, InvoicePage, Profile, NotFound
+    └── staff/ FrontDesk, RoomBoard, WalkIn, StaffBookings, Guests, RoomsRates, Reports, StaffUsers
+```
 
-### Login
+### Routing
 
-1. React validates required inputs at a basic level.
-2. Axios sends email/password to the documented login route.
-3. Express finds the account and compares the submitted password against the saved hash.
-4. On success, server returns user-safe fields and a JWT.
-5. The client stores session information consistent with the documented localStorage flow; secrets and password hashes are never returned.
-6. Route/dashboard selection depends on the authorized role, not a client-supplied role alone.
+| Path | Access | Page |
+|---|---|---|
+| `/`, `/hotels`, `/hotels/:slug`, `/rooms/:id` | public | discovery |
+| `/login`, `/register` | public (redirects when signed in) | auth |
+| `/book/:roomTypeId` | signed in | checkout |
+| `/booking/:id` | signed in | confirmation / booking detail |
+| `/account/bookings`, `/account/bookings/:id`, `/account/bookings/:id/invoice`, `/account/profile` | signed in | guest account |
+| `/staff` (+ `/board`, `/walk-in`, `/bookings`, `/guests`, `/rooms`, `/reports`, `/users`) | staff or admin | hotel desk |
 
-### Booking
+`ProtectedRoute` sends signed-out users to `/login?next=<path>`; `StaffRoute` also sends signed-in guests to `/`. The `next` value is only used when it starts with a single `/`.
 
-1. Customer selects a room and arrival/departure dates.
-2. Frontend submits the selection to the backend.
-3. Backend validates date range and current availability, then calculates duration/amount server-side.
-4. Backend persists a Booking referencing the customer and room.
-5. Customer can retrieve their own booking list and cancellation changes status through the backend.
+### State and data fetching
 
-### Add room
+- No global data store. Each page fetches what it needs with Axios in `useEffect` and keeps local state, with a `loading` and `error` state.
+- Auth state lives in `AuthContext` (token and user in `localStorage` under `hotelpro_token` and `hotelpro_user`). On load, `/api/auth/me` refreshes the user; a 401 clears the stored session.
+- The server is the only source of prices, availability, statuses and permissions. The client never computes totals; it renders the `price` / `quote` objects returned by the API.
 
-1. Administrator opens Add Room.
-2. Client submits the documented room attributes.
-3. Server verifies JWT and admin role, validates the request, and persists a Room document.
-4. The All Rooms tab refreshes from the API.
+## 4. Key flows
 
-## 7. Runtime configuration
+### 4.1 Availability check (public)
+`GET /api/hotels/:slug/availability?checkIn&checkOut&adults&children`
+1. Validate dates (format, check-out after check-in, not in the past, ≤ 30 nights).
+2. For each active room type of the hotel, count rooms that are not in maintenance and have no overlapping hold (`countAvailableRooms`).
+3. Check guest capacity (`adults + children ≤ maxGuests`).
+4. Compute the base quote and, for each eligible offer, a quote with the offer.
+5. Return room types with `availableCount`, `guestsFit`, `quote` (without per-night lines) and `eligibleOffers`.
 
-Use environment variables for the API port, Mongo connection string, JWT secret, and frontend API base URL. The specific source examples disagree on port and database name; see `DECISIONS_AND_CONFLICTS.md`. Commit `.env.example` placeholders only, never live keys or credentials.
+### 4.2 Create booking (online or walk-in)
+`createBookingCore` in `services/bookingService.js`:
+1. Validate dates, guest count, room type (active, belongs to the hotel for walk-ins, hotel published for online).
+2. Validate the offer code and eligibility if one was chosen.
+3. Compute the quote on the server.
+4. Decide status and payment from `paymentMethod`:
+   - `demo_online` → `confirmed` / `demo_paid` with a payment reference.
+   - `pay_at_hotel` → `pending` / `pending`.
+5. Allocate a room atomically (`allocateRoom`): find a room of the type that is not in maintenance and has no overlapping hold, and push the hold in the same conditional update. If none is found → `409 ROOM_UNAVAILABLE`.
+6. Save the booking with the price snapshot and initial history entry. If saving fails, release the hold. Reference collisions are retried up to 5 times.
+7. For walk-ins with `checkInNow`, the controller then calls `checkInBookingCore`; if that fails, the booking is still saved and the response includes `checkInError`.
 
-## 8. Error handling
+### 4.3 Staff booking actions
+Each action loads the booking scoped to `req.hotelId`, checks the current status, applies the rule and appends a history entry:
 
-Use consistent API errors for invalid data, invalid credentials, forbidden access, missing records, unavailable dates, duplicate records, and unexpected server failures. Avoid returning stack traces or secret values to the client. Log enough server-side detail to debug without storing passwords or payment data.
+| Action | Allowed from | Effect |
+|---|---|---|
+| Confirm | `pending` | status `confirmed`; payment `pending` → `demo_paid` with reference and time |
+| Cancel | `pending`, `confirmed` | status `cancelled`; cancel info; payment refunded/not collected; hold released |
+| Assign room | `pending`, `confirmed` | lock new room (same hotel + type, not maintenance, no overlap), then release old hold |
+| Check in | `confirmed` | optional room change; today in `[checkIn, checkOut)`; room clean and not maintenance; status `checked_in` |
+| Check out | `checked_in` | status `checked_out`; hold released; room set dirty (unless maintenance) + housekeeping log |
 
-## 9. Technical non-goals for the first submission
+### 4.4 Room board
+`GET /api/staff/rooms/board` loads rooms (with room type name) and all `checked_in` bookings of the hotel, then derives `boardStatus` per room with precedence maintenance > occupied > dirty > clean, and returns counts.
 
-No microservices, elaborate role-management framework, distributed queue, multi-hotel tenancy, or broad observability setup unless the source owner requests them. One reliable end-to-end implementation is the priority.
+### 4.5 Reports
+`computeHotelReport` aggregates `Booking` documents for the hotel with status in `confirmed, checked_in, checked_out` and stay overlap with the range, unwinds `price.lines`, keeps nights inside the range, and groups by room type and month. It then builds:
+- `monthly[]` with sold room-nights, available room-nights (total rooms × nights of that month in range), occupancy, room revenue, GST, total billed and ADR;
+- `byRoomType[]` sorted by room revenue;
+- `summary` totals.
+
+## 5. Availability and concurrency
+
+The overlap rule for two stays is `existing.checkIn < new.checkOut && existing.checkOut > new.checkIn` (half-open date ranges). A MongoDB filter `currentBookings: { $not: { $elemMatch: { checkIn: { $lt: checkOut }, checkOut: { $gt: checkIn } } } }` selects rooms with no overlap. `allocateRoom` runs `findOneAndUpdate` with that filter plus `'maintenance.active': false` and `$push`es the hold. Because MongoDB applies a single-document update atomically, two concurrent requests cannot both take the last room: one update matches, the other finds no document and gets `409`.
+
+## 6. Seed architecture
+
+`scripts/seed.js` connects with `MONGO_URI`, clears the app collections, creates hotels, room types, rooms, offers and users from `seedDataset.js`, then generates bookings room by room and day by day using a fixed PRNG (`mulberry32(20261216)`). It uses the same `computeQuote` and `checkOfferEligibility` functions as the API, builds consistent holds, and adds anchors for the flagship hotel (today's clean arrival and a future pending booking). See `SEED_DATA.md`.
+
+## 7. Deployment architecture
+
+- **Render free Web Service** builds the client and runs `node server/index.js`; `PORT` is provided by Render.
+- **MongoDB Atlas M0** provides `MONGO_URI`. The seed is run once from a local machine against Atlas.
+- `trust proxy` is enabled so rate limiting sees real client IPs behind Render's proxy.
+- `/api/health` reports `{ status, database, time }` and can be used as the health check path.
+- Free instances sleep after idle time; the first request after sleep is slow.

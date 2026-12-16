@@ -1,15 +1,16 @@
 const express = require('express');
-const router = express.Router();
-const {
-  createBooking,
-  getMyBookings,
-  cancelBooking,
-} = require('../controllers/bookingController');
+const ctrl = require('../controllers/bookingController');
+const { validateBody } = require('../middleware/validate');
 const { authMiddleware } = require('../middleware/auth');
 
-// Customer-protected endpoints
-router.post('/', authMiddleware, createBooking);
-router.get('/mine', authMiddleware, getMyBookings);
-router.post('/cancel', authMiddleware, cancelBooking);
+const router = express.Router();
+
+router.use(authMiddleware);
+
+router.post('/', validateBody(ctrl.schemas.createBookingSchema), ctrl.createBooking);
+router.get('/mine', ctrl.getMyBookings);
+router.get('/:id', ctrl.getBooking);
+router.post('/:id/cancel', ctrl.cancelBooking);
+router.get('/:id/invoice', ctrl.getInvoice);
 
 module.exports = router;

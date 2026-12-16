@@ -1,120 +1,150 @@
-# Database Specification — Hotel Management
+# Database
 
-## 1. Source entities
+MongoDB with Mongoose 8. Database name comes from `MONGO_URI` (for example `hotelpro` locally, `hotelpro` on Atlas, `hotelpro_test` for tests). All dates that represent a calendar day (check-in, check-out, offer validity, price line dates) are stored as UTC midnight of that day. Timestamps (`createdAt`, `updatedAt`, `paidAt`, `cancel.at`, history `at`) are full instants.
 
-The ER Diagram document names **User**, **Room**, **Booking**, and **CardDetails**. It states that one user can create many bookings, a booking references a user and a room, and room records track current bookings/availability. The exact relation/cardinality notation in the diagram is not perfectly consistent with the written list; the proposed implementation below keeps the core entities and flags that issue instead of silently pretending the diagram is a finalized physical schema.
+## Collections
 
-## 2. User entity
-
-| Attribute in source | Meaning from source | Implementation note |
+### `users`
+| Field | Type | Notes |
 |---|---|---|
-| `user_id` | User identifier | MongoDB `_id` may serve as primary identifier; preserve/expose a booking-safe identifier in API responses if required |
-| `name` | Person's name | Required |
-| `email` | Login email | Required; enforce unique index and normalize consistently |
-| `password` | Password | Store only a password hash |
-| `c_password` | Confirm password | Validate in frontend/backend request; do not persist as a stored user field |
-| `phone` | Contact phone | Required by source flow; validate format reasonably |
-| `type` / `userType` / `role` | Admin or customer/ordinary role | Names differ across documents; see conflicts log. Enforce role checks on server |
+| `name` | String | required, 2–100 chars |
+| `email` | String | required, unique, lowercase |
+| `passwordHash` | String | bcrypt hash, `select: false` (never returned by default) |
+| `phone` | String | required, 7–20 chars |
+| `role` | String | `guest` \| `staff` \| `admin`, default `guest` |
+| `hotel` | ObjectId → Hotel | null for guests; required in practice for staff/admin |
+| `active` | Boolean | default `true`; deactivated accounts cannot sign in |
+| `createdAt`, `updatedAt` | Date | timestamps |
 
-Source role labels include `admin`, `customer`, `Ordinary`, `Admin`, `type`, `userType`, and `role` in different places. Pick one canonical field after reading `DECISIONS_AND_CONFLICTS.md`; map compatibility only where it genuinely helps.
+`toSafeObject()` removes `passwordHash` and `__v` and adds `id`.
 
-## 3. Room entity
-
-| Attribute in source | Meaning from source | Implementation note |
+### `hotels`
+| Field | Type | Notes |
 |---|---|---|
-| `room_id` | Room identifier | MongoDB `_id` is acceptable if application-facing room IDs remain consistent |
-| `roomNumber` | Room number | Use a uniqueness rule if each record means one physical room |
-| `description` | Room description | Text displayed in room card/details |
-| `photos` | Room photos | Define whether this is URLs or uploaded asset references; source does not settle it |
-| `type` | Single/double/suite/etc. | Used in room cards and booking history |
-| `rent` | Room rental price | Monetary amount; validate non-negative numeric value and use server-side total calculation |
-| `count` | Availability/inventory count | Semantics need confirmation: number of identical units or a display counter; see conflicts log |
-| `currentBookings` | Current reservation details | Source describes dates/status/booking/user identifiers; avoid duplicate independent truth if bookings are stored separately |
+| `name` | String | required, real hotel name from public sources |
+| `slug` | String | required, unique, lowercase |
+| `area` | String | required, Indore area (indexed) |
+| `address` | String | required |
+| `description` | String | required, sample text written for this demo |
+| `amenities` | [String] | hotel-level amenities |
+| `photos` | [String] | representative Unsplash URLs |
+| `demoRating` | Number | 0–5, sample value |
+| `demoReviewCount` | Number | sample value |
+| `checkInTime`, `checkOutTime` | String | e.g. `14:00`, `11:00` |
+| `policies` | [String] | sample policy lines |
+| `sources` | [String] | public URLs used to confirm name/area/address |
+| `featured` | Boolean | shown first in the default sort |
+| `published` | Boolean | default `true`; unpublished hotels are hidden from public APIs |
 
-The source feature list calls for viewing available rooms and adding rooms with type, price, images, and details. Editing/deleting rooms is marked as a potential extension, not a confirmed must-have.
-
-## 4. Booking entity
-
-| Attribute in source | Meaning from source | Implementation note |
+### `roomtypes`
+| Field | Type | Notes |
 |---|---|---|
-| `booking_id` | Booking identifier | MongoDB `_id` may be used; show a stable booking ID in UI |
-| `room_id` | Booked room reference | Reference to Room |
-| `user_id` | Customer reference | Reference to User; enforce ownership on customer operations |
-| `fromdate` | Arrival/check-in date | Validate as a valid date |
-| `todate` | Departure/check-out date | Must be after `fromdate` |
-| `totaldays` / `totaldays` in screenshots | Duration | Calculate on server; don't trust client-supplied total |
-| `status` | Active/cancelled in features | Use documented status values; any extra payment/pending state needs explicit need |
-| `totalAmount` | Total booking amount | Calculate server-side from price × duration or confirmed pricing rules |
-| `name` | Guest/customer name | Present in source list; clarify whether snapshot or derived from User |
+| `hotel` | ObjectId → Hotel | required, indexed |
+| `name` | String | required; unique per hotel |
+| `description` | String | sample text |
+| `maxGuests` | Number | 1–8 |
+| `bedType` | String | required |
+| `sizeSqft` | Number | default 0 |
+| `baseRate` | Number | nightly rate in INR before GST, minimum 1 (API requires ≥ 500) |
+| `amenities` | [String] | |
+| `photos` | [String] | |
+| `active` | Boolean | inactive types are hidden from the public site and cannot be booked |
 
-Booking UI fields explicitly listed in the Features document: booking ID, room type, dates, total amount, phone and status.
+Index: `{ hotel: 1, name: 1 }` unique.
 
-## 5. Card/payment entity — security boundary
+### `rooms`
+| Field | Type | Notes |
+|---|---|---|
+| `hotel` | ObjectId → Hotel | required, indexed |
+| `roomType` | ObjectId → RoomType | required, indexed |
+| `roomNumber` | String | required; unique per hotel |
+| `floor` | Number | default 0 |
+| `housekeeping` | String | `clean` \| `dirty`, default `clean` |
+| `maintenance.active` | Boolean | default `false` |
+| `maintenance.note` | String | max 300 |
+| `maintenance.since` | Date | null when not in maintenance |
+| `currentBookings[]` | subdocument | `{ bookingId, checkIn, checkOut }` — holds for `pending`, `confirmed`, `checked_in` bookings |
 
-The source ER diagram lists `CardDetails` attributes including `cardNumber`, `cvvcode`, `expmonthyear`, and `cardholdername`, linked to a booking. This is a source-derived description of the original sketch, **not a recommendation to store payment-card secrets**.
+Indexes: `{ hotel: 1, roomNumber: 1 }` unique; `{ hotel: 1, roomType: 1 }`.
 
-Do not persist raw card numbers, CVVs, or expiration data. The course documents do not name a payment provider, merchant configuration, or payment API. For a course demonstration, use an explicitly simulated payment/booking confirmation or store only a safe payment status/reference. If the evaluator explicitly requires real payment, confirm the provider and use its secure checkout/tokenization model rather than creating a card-details collection.
+`currentBookings` is the inventory lock. It is never returned to clients (`toSafeObject` removes it).
 
-## 6. Relationships
+### `offers`
+| Field | Type | Notes |
+|---|---|---|
+| `hotel` | ObjectId → Hotel | required, indexed |
+| `name` | String | required, max 100 |
+| `code` | String | required, uppercase, unique per hotel, 3–24 letters/numbers |
+| `description` | String | max 500 |
+| `percent` | Number | 1–50 |
+| `minNights` | Number | 1–30, default 1 |
+| `advanceDays` | Number | 0–365, default 0 |
+| `validFrom`, `validTo` | Date | first night ≥ validFrom, last night ≤ validTo |
+| `roomTypes` | [ObjectId → RoomType] | empty = all room types of the hotel |
+| `active` | Boolean | default `true` |
 
-```mermaid
-erDiagram
-    USER ||--o{ BOOKING : creates
-    ROOM ||--o{ BOOKING : is_reserved_in
-    BOOKING ||--o| PAYMENT_REFERENCE : may_have
-    USER {
-        ObjectId _id
-        string name
-        string email
-        string passwordHash
-        string phone
-        string role
-    }
-    ROOM {
-        ObjectId _id
-        string roomNumber
-        string description
-        string[] photos
-        string type
-        number rent
-        number count
-    }
-    BOOKING {
-        ObjectId _id
-        ObjectId userId
-        ObjectId roomId
-        date fromDate
-        date toDate
-        number totalDays
-        string status
-        number totalAmount
-    }
-    PAYMENT_REFERENCE {
-        ObjectId _id
-        ObjectId bookingId
-        string status
-        string providerReference
-    }
+Index: `{ hotel: 1, code: 1 }` unique.
+
+### `bookings`
+| Field | Type | Notes |
+|---|---|---|
+| `reference` | String | unique, e.g. `HP-XXXXXX` |
+| `invoiceNumber` | String | `INV-<reference>` |
+| `hotel` | ObjectId → Hotel | required, indexed |
+| `roomType` | ObjectId → RoomType | required |
+| `room` | ObjectId → Room | required; the held physical room |
+| `user` | ObjectId → User | null for walk-in guests without an account |
+| `guest` | object | `{ name, email, phone }` snapshot |
+| `checkIn`, `checkOut` | Date | UTC midnight; `checkOut > checkIn` |
+| `nights` | Number | ≥ 1 |
+| `adults`, `children` | Number | adults ≥ 1, children ≥ 0 |
+| `price` | object | snapshot: `currency`, `baseRate`, `lines[]` (`date`, `baseRate`, `discount`, `taxable`, `gstRate`, `gstAmount`, `total`), `roomSubtotal`, `discountTotal`, `taxTotal`, `total` |
+| `offer` | object | `{ offerId, code, name, percent }` snapshot (nulls/0 when no offer) |
+| `status` | String | `pending` \| `confirmed` \| `checked_in` \| `checked_out` \| `cancelled` |
+| `source` | String | `online` \| `walk_in` |
+| `payment` | object | `method`: `demo_online` \| `pay_at_hotel`; `status`: `pending` \| `demo_paid` \| `refunded_demo` \| `not_collected`; `reference`; `paidAt` |
+| `cancel` | object | `{ at, by, reason }` |
+| `history[]` | subdocument | `{ status, at, by, byRole, note }` — one entry per status change |
+| `createdBy` | ObjectId → User | staff user for walk-ins, null for online |
+| `createdAt`, `updatedAt` | Date | timestamps |
+
+Indexes: `{ hotel: 1, status: 1, checkIn: 1 }`; `{ room: 1, status: 1, checkIn: 1, checkOut: 1 }`; `{ user: 1, createdAt: -1 }`.
+
+No card number, CVV, expiry or bank data exists in this collection or anywhere in the project.
+
+### `housekeepinglogs`
+| Field | Type | Notes |
+|---|---|---|
+| `hotel` | ObjectId → Hotel | indexed |
+| `room` | ObjectId → Room | indexed |
+| `action` | String | `housekeeping` \| `maintenance` \| `auto_checkout` |
+| `fromStatus`, `toStatus` | String | e.g. `clean` → `dirty`, `active` → `clear` |
+| `note` | String | max 300 |
+| `by` | ObjectId → User | staff user or null |
+| `createdAt`, `updatedAt` | Date | timestamps |
+
+## Relationships
+
+```
+Hotel 1 ── * RoomType 1 ── * Room
+  │             │             │
+  │             │             └── currentBookings[] (holds → Booking)
+  │             └── * Offer (roomTypes[] optional)
+  ├── * Booking ── * (user → User, optional)
+  └── * HousekeepingLog ── Room, User
+
+User (guest) 1 ── * Booking (user)
+User (staff/admin) * ── 1 Hotel (hotel)
 ```
 
-The diagram above is a **proposed implementation view** of the source concepts. `PAYMENT_REFERENCE` replaces unsafe raw-card persistence in the recommended implementation; it is not a claim that the original ERD already contains this safe form.
+## Data integrity rules enforced in code
 
-## 7. Booking availability rule
+- A booking's `room` must belong to the same hotel and room type as the booking (enforced when allocating and when moving rooms).
+- Holds exist only for `pending`, `confirmed`, `checked_in` bookings and are removed on cancel and check-out.
+- `Booking.room` is required; a room is allocated at creation time, so every active booking has a physical room.
+- Deleting data is only done by the seed script (full reset). There are no delete endpoints for hotels, rooms, offers or bookings.
+- Mongoose validators mirror the Zod rules (ranges, enums, lengths) as a second line of defence.
 
-Because the user-flow describes selecting arrival/departure dates, availability must be checked for that date range. For a single physical `roomNumber`, an active booking overlaps a requested range when:
+## Seed reset
 
-`existing.fromDate < requested.toDate AND existing.toDate > requested.fromDate`
-
-A matching active booking means that physical room is unavailable for the requested interval. If `count` is intended to represent multiple identical units, the implementation must track and check quantity/capacity correctly; simply checking one room document is not enough. The source does not precisely define whether room documents represent physical rooms or room types with counts, so this needs explicit confirmation.
-
-## 8. Indexes and constraints (proposed)
-
-- Unique normalized User email.
-- Room `roomNumber` unique only if each document is a physical room; do not add a uniqueness constraint if `Room` represents a room type with a count.
-- Booking indexes on `userId`, `roomId`, dates and status for common lookup.
-- Validate `toDate > fromDate`, non-negative rent, and allowed status values.
-- Enforce booking ownership and admin permissions in controllers/middleware, not only in UI.
-
-## 9. Seed data
-
-For demo reproducibility, a seed script may create a small set of sample rooms and one known administrator account through trusted server-side configuration. Never commit real passwords or API secrets. Do not allow arbitrary public registration to create admin accounts by passing a role field.
+`server/scripts/seed.js` deletes all documents from the seven collections and recreates them. It never touches other databases or collections outside the app models.

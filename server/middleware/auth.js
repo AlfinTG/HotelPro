@@ -1,69 +1,68 @@
 const User = require('../models/User');
 const { verifyToken } = require('../utils/auth');
+const { ApiError, asyncHandler } = require('./error');
 
 /**
- * Authentication middleware.
- * Verifies JWT from Authorization: Bearer <token>
- * Attaches user to req.user (loading fresh record from DB).
+ * Require a valid Bearer token. Loads the current user from the database so
+ * deactivated accounts and role changes take effect immediately.
  */
-const authMiddleware = async (req, res, next) => {
-  try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ message: 'Authorization header missing or invalid format' });
-    }
-
-    const token = authHeader.split(' ')[1];
-    if (!token) {
-      return res.status(401).json({ message: 'Authentication token missing' });
-    }
-
-    let decoded;
-    try {
-      decoded = verifyToken(token);
-    } catch (tokenErr) {
-      return res.status(401).json({ message: 'Invalid or expired token' });
-    }
-
-    if (!decoded || !decoded.userId) {
-      return res.status(401).json({ message: 'Malformed token payload' });
-    }
-
-    // Load fresh user from DB to verify identity & role currently in effect
-    const user = await User.findById(decoded.userId);
-    if (!user) {
-      return res.status(401).json({ message: 'User belonging to this token no longer exists' });
-    }
-
-    req.user = user;
-    next();
-  } catch (err) {
-    next(err);
+const authMiddleware = asyncHandler(async (req, res, next) => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) {
+    throw new ApiError(401, 'Please sign in to continue.', 'AUTH_REQUIRED');
   }
-};
+  const token = header.slice(7).trim();
+  if (!token) throw new ApiError(401, 'Please sign in to continue.', 'AUTH_REQUIRED');
 
-/**
- * Admin authorization middleware.
- * Requires authMiddleware to have run previously.
- * Verifies req.user.role === 'admin'.
- */
-const adminMiddleware = async (req, res, next) => {
+  let decoded;
   try {
-    if (!req.user) {
-      return res.status(401).json({ message: 'Authentication required' });
-    }
-
-    if (req.user.role !== 'admin') {
-      return res.status(403).json({ message: 'Access forbidden: Administrator privileges required' });
-    }
-
-    next();
-  } catch (err) {
-    next(err);
+    decoded = verifyToken(token);
+  } catch {
+    throw new ApiError(401, 'Your session has expired. Please sign in again.', 'TOKEN_INVALID');
   }
-};
+  if (!decoded || !decoded.userId) {
+    throw new ApiError(401, 'Invalid session token.', 'TOKEN_INVALID');
+  }
 
-module.exports = {
-  authMiddleware,
-  adminMiddleware,
-};
+  const user = await User.findById(decoded.userId);
+  if (!user) throw new ApiError(401, 'This account no longer exists.', 'USER_MISSING');
+  if (!user.active) throw new ApiError(403, 'This account has been deactivated.', 'ACCOUNT_INACTIVE');
+  req.user = user;
+  next();
+});
+
+/** Allow only the listed roles. */
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.user) return next(new ApiError(401, 'Please sign in to continue.', 'AUTH_REQUIRED'));
+    if (!roles.includes(req.user.role)) {
+      return next(new ApiError(403, 'You do not have access to this area.', 'FORBIDDEN'));
+    }
+    return next();
+  };
+}
+
+/** Hotel staff and hotel admin. Requires the account to belong to a hotel. */
+function requireStaff(req, res, next) {
+  if (!req.user) return next(new ApiError(401, 'Please sign in to continue.', 'AUTH_REQUIRED'));
+  if (!['staff', 'admin'].includes(req.user.role)) {
+    return next(new ApiError(403, 'Hotel staff access is required.', 'FORBIDDEN'));
+  }
+  if (!req.user.hotel) {
+    return next(new ApiError(403, 'This account is not linked to a hotel.', 'NO_HOTEL'));
+  }
+  req.hotelId = req.user.hotel;
+  return next();
+}
+
+/** Hotel admin only (the admin account of a hotel). */
+function requireHotelAdmin(req, res, next) {
+  if (!req.user) return next(new ApiError(401, 'Please sign in to continue.', 'AUTH_REQUIRED'));
+  if (req.user.role !== 'admin' || !req.user.hotel) {
+    return next(new ApiError(403, 'Hotel admin access is required.', 'FORBIDDEN'));
+  }
+  req.hotelId = req.user.hotel;
+  return next();
+}
+
+module.exports = { authMiddleware, requireRole, requireStaff, requireHotelAdmin };

@@ -2,55 +2,26 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const SALT_ROUNDS = 10;
+const TOKEN_TTL = '24h';
 
-/**
- * Hashes a plaintext password using bcrypt.
- * @param {string} password
- * @returns {Promise<string>}
- */
-const hashPassword = async (password) => {
-  return await bcrypt.hash(password, SALT_ROUNDS);
-};
+async function hashPassword(password) {
+  return bcrypt.hash(password, SALT_ROUNDS);
+}
 
-/**
- * Compares a plaintext password with a bcrypt hash.
- * @param {string} password
- * @param {string} hash
- * @returns {Promise<boolean>}
- */
-const comparePassword = async (password, hash) => {
-  return await bcrypt.compare(password, hash);
-};
+async function comparePassword(password, hash) {
+  return bcrypt.compare(password, hash);
+}
 
-/**
- * Signs a JWT with user payload.
- * @param {Object} payload
- * @returns {string}
- */
-const signToken = (payload) => {
+function signToken(payload) {
   const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    throw new Error('JWT_SECRET is not configured on the server');
-  }
-  return jwt.sign(payload, secret, { expiresIn: '24h' });
-};
+  if (!secret) throw new Error('JWT_SECRET is not configured');
+  return jwt.sign(payload, secret, { expiresIn: TOKEN_TTL });
+}
 
-/**
- * Verifies a JWT token.
- * @param {string} token
- * @returns {Object}
- */
-const verifyToken = (token) => {
+function verifyToken(token) {
   const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    throw new Error('JWT_SECRET is not configured on the server');
-  }
+  if (!secret) throw new Error('JWT_SECRET is not configured');
   return jwt.verify(token, secret);
-};
+}
 
-module.exports = {
-  hashPassword,
-  comparePassword,
-  signToken,
-  verifyToken,
-};
+module.exports = { hashPassword, comparePassword, signToken, verifyToken };

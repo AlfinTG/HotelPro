@@ -1,122 +1,114 @@
+const { z } = require('zod');
 const User = require('../models/User');
 const { hashPassword, comparePassword, signToken } = require('../utils/auth');
+const { ApiError, asyncHandler } = require('../middleware/error');
 
-/**
- * POST /SignUp or POST /api/auth/register
- * Public registration creates customer accounts only.
- */
-const register = async (req, res, next) => {
-  try {
-    const { name, email, password, c_password, confirmPassword, phone } = req.body;
+const passwordRule = z
+  .string()
+  .min(8, 'Password must be at least 8 characters.')
+  .max(72, 'Password is too long.');
 
-    // Field existence validation
-    if (!name || !email || !password || !phone) {
-      return res.status(400).json({ message: 'Name, email, password, and phone are required' });
-    }
+const registerSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(100, 'Name is too long.'),
+  email: z.string().trim().toLowerCase().email('Enter a valid email address.'),
+  password: passwordRule,
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[0-9+\-\s]{7,20}$/, 'Enter a valid phone number.'),
+});
 
-    // Password confirmation check (support either c_password from source ERD or confirmPassword)
-    const confirmation = c_password !== undefined ? c_password : confirmPassword;
-    if (confirmation !== undefined && password !== confirmation) {
-      return res.status(400).json({ message: 'Passwords do not match' });
-    }
+const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email address.'),
+  password: z.string().min(1, 'Password is required.'),
+});
 
-    if (password.length < 6) {
-      return res.status(400).json({ message: 'Password must be at least 6 characters long' });
-    }
+const updateMeSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(100, 'Name is too long.'),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[0-9+\-\s]{7,20}$/, 'Enter a valid phone number.'),
+});
 
-    const normalizedEmail = email.trim().toLowerCase();
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required.'),
+  newPassword: passwordRule,
+});
 
-    // Check duplicate email
-    const existing = await User.findOne({ email: normalizedEmail });
-    if (existing) {
-      return res.status(409).json({ message: 'An account with this email already exists' });
-    }
+function tokenFor(user) {
+  return signToken({ userId: user._id, role: user.role, hotel: user.hotel || null });
+}
 
-    // Hash password
-    const passwordHash = await hashPassword(password);
-
-    // Enforce role: 'customer' regardless of any client-supplied role, userType,
-    // type, isAdmin, or any other privilege-escalation attempt in the request body.
-    // This is the sole authoritative enforcement point for public registration.
-    // See DECISIONS_AND_CONFLICTS.md D-06 and SECURITY.md §3.
-    const user = new User({
-      name: name.trim(),
-      email: normalizedEmail,
-      passwordHash,
-      phone: phone.trim(),
-      role: 'customer',
-    });
-
-    await user.save();
-
-    res.status(201).json({
-      message: 'Registration successful',
-      user: user.toSafeObject(),
-    });
-  } catch (err) {
-    if (err.code === 11000) {
-      return res.status(409).json({ message: 'An account with this email already exists' });
-    }
-    if (err.name === 'ValidationError') {
-      const messages = Object.values(err.errors).map((e) => e.message);
-      return res.status(400).json({ message: messages.join(', ') });
-    }
-    next(err);
+/** POST /api/auth/register — public signup always creates a guest account. */
+const register = asyncHandler(async (req, res) => {
+  const { name, email, password, phone } = req.body;
+  const existing = await User.findOne({ email });
+  if (existing) {
+    throw new ApiError(409, 'An account with this email already exists.', 'EMAIL_TAKEN');
   }
-};
-
-/**
- * POST /Login or POST /api/auth/login
- * Validates credentials and returns JWT with safe user info.
- */
-const login = async (req, res, next) => {
-  try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({ message: 'Email and password are required' });
-    }
-
-    const normalizedEmail = email.trim().toLowerCase();
-    const user = await User.findOne({ email: normalizedEmail });
-
-    // Generic error to not disclose account existence
-    if (!user) {
-      return res.status(401).json({ message: 'Invalid email or password' });
-    }
-
-    const isMatch = await comparePassword(password, user.passwordHash);
-    if (!isMatch) {
-      return res.status(401).json({ message: 'Invalid email or password' });
-    }
-
-    const token = signToken({
-      userId: user._id,
-      role: user.role,
-    });
-
-    res.status(200).json({
-      message: 'Login successful',
-      token,
-      user: user.toSafeObject(),
-    });
-  } catch (err) {
-    next(err);
-  }
-};
-
-/**
- * GET /api/auth/me
- * Protected endpoint to retrieve authenticated user's profile.
- */
-const getMe = async (req, res) => {
-  res.status(200).json({
-    user: req.user.toSafeObject(),
+  const passwordHash = await hashPassword(password);
+  const user = await User.create({
+    name,
+    email,
+    phone,
+    passwordHash,
+    role: 'guest',
+    hotel: null,
   });
-};
+  res.status(201).json({
+    message: 'Account created.',
+    token: tokenFor(user),
+    user: user.toSafeObject(),
+  });
+});
+
+/** POST /api/auth/login */
+const login = asyncHandler(async (req, res) => {
+  const { email, password } = req.body;
+  const user = await User.findOne({ email }).select('+passwordHash');
+  const invalid = () => new ApiError(401, 'Invalid email or password.', 'BAD_CREDENTIALS');
+  if (!user) throw invalid();
+  const ok = await comparePassword(password, user.passwordHash);
+  if (!ok) throw invalid();
+  if (!user.active) {
+    throw new ApiError(403, 'This account has been deactivated. Contact your hotel admin.', 'ACCOUNT_INACTIVE');
+  }
+  res.status(200).json({
+    message: 'Signed in.',
+    token: tokenFor(user),
+    user: user.toSafeObject(),
+  });
+});
+
+/** GET /api/auth/me */
+const getMe = asyncHandler(async (req, res) => {
+  res.json({ user: req.user.toSafeObject() });
+});
+
+/** PUT /api/auth/me */
+const updateMe = asyncHandler(async (req, res) => {
+  req.user.name = req.body.name;
+  req.user.phone = req.body.phone;
+  await req.user.save();
+  res.json({ message: 'Profile updated.', user: req.user.toSafeObject() });
+});
+
+/** PUT /api/auth/me/password */
+const changePassword = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id).select('+passwordHash');
+  const ok = await comparePassword(req.body.currentPassword, user.passwordHash);
+  if (!ok) throw new ApiError(400, 'Current password is not correct.', 'WRONG_PASSWORD');
+  user.passwordHash = await hashPassword(req.body.newPassword);
+  await user.save();
+  res.json({ message: 'Password updated.' });
+});
 
 module.exports = {
   register,
   login,
   getMe,
+  updateMe,
+  changePassword,
+  schemas: { registerSchema, loginSchema, updateMeSchema, changePasswordSchema },
 };

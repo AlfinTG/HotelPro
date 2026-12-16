@@ -1,132 +1,209 @@
-# Product Requirements Document (PRD)
+# Product requirements — HotelPro (Indore hotel guide + hotel desk demo)
 
-## 1. Document status
+## 1. Problem and goal
 
-- Product: HotelPro / Hotel Management (name mismatch is tracked separately).
-- Status: Requirements derived from the user-provided Skill Wallet documents and screenshots.
-- Audience: project owner, ChatGPT Project, Antigravity coding agent, and course evaluator.
-- Priority: **P0** = essential for the documented core flow; **P1** = documented enhancement or polish; **P2** = optional future enhancement not established as a submission blocker.
+The original course project was a generic hotel booking CRUD app. This version turns it into an honest, working demo with two connected products:
 
-## 2. Product statement
+1. **A hotel discovery and booking site for Indore** that helps a visitor compare sample stays, check real date-based availability and see a transparent price with taxes.
+2. **A hotel operations console** for one hotel's staff, covering the daily front-desk and housekeeping work and simple performance reports.
 
-Provide a working full-stack hotel booking application in which customers can discover rooms and manage reservations, while authorized administrators can manage room inventory and monitor bookings/users.
+The goal is a project that works end to end, states clearly what is sample data, and does not claim features it does not have.
 
-## 3. Users and jobs to be done
+## 2. Users and roles
 
-**Visitor:** “I want to understand the hotel offering and find the registration/login path.”  
-**Customer:** “I want to sign in, see room options, choose dates, book, and manage my booking history.”  
-**Administrator:** “I want to see bookings, manage room listings, add rooms, and inspect registered users.”  
-**Course evaluator:** “I want to run or inspect the project and view a short demo proving the required flows work.”
+| Role | Who | Access |
+|---|---|---|
+| Visitor | Not signed in | Home, hotel list, hotel page, room page, availability and prices, sign in / register |
+| Guest | Signed-in public account | Everything a visitor can do, plus booking, own bookings, cancellation before check-in day, invoice, profile and password |
+| Staff | Account linked to one hotel | Hotel desk: front desk, room board, walk-in bookings, bookings, guests, rooms & rates, offers, reports |
+| Admin | Account linked to one hotel | Everything staff can do, plus staff account management for that hotel |
 
-## 4. Functional requirements
+Public sign-up always creates a **guest**. Staff and admin accounts are created by a hotel admin.
 
-### P0 — Public landing page
+## 3. Honesty and data rules
 
-- Provide a home page accessible to visitors.
-- Include navigation to Home, Login and Sign Up as described in the user-flow document.
-- Include a room-highlight carousel, About section and rooms preview as documented.
-- Keep navigation and layout responsive/mobile-friendly.
+- Hotel **names, areas and addresses** are real and come from public sources listed in `SEED_DATA.md` and shown on each hotel page.
+- **Rooms, rates, photos, ratings, review counts, descriptions, policies, availability, bookings, invoices and payments are sample data.**
+- The UI labels sample data: a demo strip on every public page, a demo note on hotel/room/checkout pages, "demo rating", "sample rate", "representative sample photo", "demo invoice", "demo payment".
+- No hotel is described as a partner. No real hotel photos, descriptions or reviews are copied.
+- No card fields exist anywhere. Payment is simulated with two options: `demo_online` and `pay_at_hotel`.
+- Demo accounts are documented in the README and can be filled from the sign-in page.
 
-**Acceptance:** a fresh visitor can load the home page and reach the login and registration screens; layout remains usable at desktop and mobile widths.
+## 4. Guest site requirements
 
-### P0 — Registration and authentication
+### 4.1 Home
+- Headline, short explanation and a search panel (check-in, check-out, adults, children, area).
+- Area tiles with hotel counts, featured hotels, current offers, "how it works" steps and a link to the hotel desk.
 
-- Registration fields in the user-flow document: name, email, password, confirm password, phone, and user type.
-- Validate required fields and password/confirmation match.
-- Reject duplicate emails.
-- Hash passwords using a password-hashing library (bcryptjs is named in backend setup notes).
-- Login uses email and password.
-- Issue and validate JWT for protected API operations, following the documented flow.
-- Customer and admin access must be distinct.
-- Logout clears the client-side session state and returns the visitor to the home page.
+### 4.2 Hotel list (`/hotels`)
+- Filters: area, nightly rate ceiling, room type, amenities (multi-select), minimum demo rating, sort (recommended, price low/high, rating).
+- Filters are kept in the URL so a filtered list can be shared or refreshed.
+- Dates and guest count are kept in the URL and passed through to hotel pages.
+- Loading skeletons, error note and an empty state with "Clear filters".
 
-**Acceptance:** valid signup/login works; invalid credentials and duplicate email are handled visibly; protected endpoints reject missing/invalid tokens. Administrator privilege assignment must follow the decision documented in `DECISIONS_AND_CONFLICTS.md`, not trust an unverified client-supplied role.
+### 4.3 Hotel page (`/hotels/:slug`)
+- Sample photo gallery, name, area, address, demo rating, public source links, demo note.
+- About text, amenities, policies, check-in/out times.
+- Date and guest widget that updates availability on the page.
+- Room types with live availability for the chosen dates: rooms free, "sold out" or "too small for your group", total for the stay including GST, eligible offers with the new total, links to room details and booking.
+- Active offers for the hotel with conditions.
 
-### P0 — Customer dashboard
+### 4.4 Room page (`/rooms/:id`)
+- Photo gallery, room details, amenities, hotel link.
+- Date/guest form, availability message, offer radio list (only eligible offers are shown), server price breakdown with per-night lines.
+- "Book for ₹X" button that is disabled when dates are missing or the room is unavailable.
 
-- Show a personalized greeting (example in source: `Hi, {user name}`).
-- Provide navigation to Rooms and My Bookings, plus Logout.
-- Display room listings with photo/image, type, price/rent, and features/details.
+### 4.5 Checkout (`/book/:roomTypeId`, signed in)
+- Requires valid dates in the URL; otherwise shows an empty state with a link to hotels.
+- Guest details (pre-filled from the account), offer choice, payment choice:
+  - **Demo online payment (simulated)** → booking `confirmed`, payment `demo_paid`.
+  - **Pay at the hotel** → booking `pending`, payment `pending`.
+- The browser sends no prices. The server recalculates everything and returns the booking.
+- If the chosen offer is no longer eligible, the page explains why and offers "Continue without the offer".
 
-**Acceptance:** authenticated customer sees the dashboard and available room data returned by the API; unauthenticated users cannot open customer-only pages.
+### 4.6 Booking confirmation and detail (`/booking/:id`, `/account/bookings/:id`)
+- Success banner for new bookings, reference code, invoice number, status and payment badges.
+- Stay, guest, hotel and payment details, price breakdown, status history.
+- "View invoice" link.
+- Guest cancellation (until the day before check-in) with an optional reason and clear refund wording for demo payments.
+- Staff can open the same page for bookings at their hotel.
 
-### P0 — Room browsing and booking
+### 4.7 My bookings (`/account/bookings`)
+- Tabs: Upcoming, Current & past, Cancelled, All, with counts.
+- Each card shows reference, hotel, room, dates, status, payment state, total, and links to the booking and invoice.
 
-- Support selection of arrival/from date and departure/to date.
-- Make room choices available based on dates as intended by the role/responsibility and user-flow documents.
-- Display room type, relevant dates and amount/price before submission.
-- Create a booking through the backend and persist it in MongoDB.
-- Prevent invalid date ranges. Do not allow overlapping active bookings for an inventory unit/room where the room model indicates a single room number; if `count` represents multiple units, inventory semantics must be explicit.
-- The source material mentions payment. Until a real provider is confirmed, use a clearly labelled simulated payment/confirmation and do not store card numbers or CVVs.
+### 4.8 Invoice (`/account/bookings/:id/invoice`)
+- Printable demo invoice with hotel, guest, booking, stay, per-night table (base rate, discount, GST rate and amount, night total), totals, payment block and a "DEMO" stamp.
+- Print button uses the browser print dialog ("save as PDF").
+- Clearly marked as a demo document, not a tax invoice.
 
-**Acceptance:** a valid booking persists and appears in My Bookings; invalid dates or unavailable room dates return a useful error; booking totals are calculated server-side.
+### 4.9 Account
+- Register (name, email, phone, password, confirm), sign in, sign out.
+- Profile: edit name and phone; email is fixed.
+- Change password: requires current password; signs the user out afterwards.
 
-### P0 — My Bookings and cancellation
+## 5. Hotel desk requirements (`/staff`, staff or admin)
 
-- Display booking ID, room type, from/to dates, total amount, customer phone and status (Active/Cancelled are named in the features doc).
-- Allow a customer to cancel their own eligible booking.
-- The documented flow names `POST /cancelbooking` and says the button is enabled when the status is not `cancelled`.
-- A user must not cancel a booking that belongs to another user.
+### 5.1 Front desk
+- Summary: occupied rooms, arrivals to check in, departures due, pending bookings, free clean rooms.
+- Tabs: Arrivals (confirmed, check-in today or earlier), Departures (checked in, check-out today or earlier), In-house, Pending.
+- Opening a booking shows a modal with guest, stay, payment, price breakdown, status history and the actions allowed for its status:
+  - Pending: confirm and record demo payment, move room, cancel.
+  - Confirmed: check in (optionally to another free clean room of the same type), move room, cancel.
+  - Checked in: check out.
+- Errors from the server (for example a dirty room) are shown inside the modal.
 
-**Acceptance:** cancellation changes persisted status; the list updates; cancelled bookings cannot be repeatedly cancelled as if still active; authorization is enforced server-side.
+### 5.2 Room board
+- Columns: Clean & free, Needs cleaning, Occupied, Maintenance; counts at the top.
+- Clean/dirty toggle for vacant rooms not in maintenance.
+- Maintenance start (with a note) and end.
+- Occupied rooms show the guest name, check-out date and reference; no housekeeping action is offered on them.
 
-### P0 — Administrator dashboard
+### 5.3 New walk-in
+- Dates, guests, room type (with live availability), eligible offers, guest details, demo payment option, and "check the guest in immediately" (only for check-in today with demo payment).
+- Creates a walk-in booking without a guest account; shows the result with reference and status, and can open the booking.
 
-- Provide a tab-based admin interface. The feature document specifically names `MDBTabs`.
-- Tabs: All Bookings, All Rooms, Add Room, All Users.
-- All Bookings: inspect all customer bookings and active/cancelled status.
-- All Rooms: inspect the rooms currently available in the system.
-- Add Room: create room records with relevant details, including type, price/rent, photos/images and attributes present in the model notes.
-- All Users: inspect registered users.
-- Display administrator greeting and Logout.
+### 5.4 Bookings
+- Search by reference, guest name, email or phone; filter by status and check-in date range.
+- Table of up to 300 results, newest check-in first; "Manage" opens the same booking modal.
 
-**Acceptance:** a provisioned admin can use all four tabs; a customer cannot call admin APIs successfully even by manually crafting a request.
+### 5.5 Guests
+- Guest list grouped by email with bookings, stays, active bookings, total spend, last check-in and whether they have an account.
+- Search by name, email or phone; detail modal with the guest's bookings at this hotel.
 
-### P2 — Optional user-role management
+### 5.6 Rooms & rates
+- Room types: list with rate, capacity, bed type, size, amenities, active flag and physical rooms with housekeeping/maintenance state.
+- Create/edit room type (name, description, rate, max guests, bed type, size, amenities, photo URLs, active).
+- Add a physical room (room number, floor) to a room type.
+- Offers: list with percent, code, conditions, validity, room types and state (active, inactive, expired).
+- Create/edit offer (name, code, description, percent 1–50, minimum nights, advance days, validity window, room types, active).
 
-The Features document says role management for Admin/Ordinary users is optional. Only implement it if the core flows are complete and the owner/evaluator confirms it is needed. Any role change must be performed through an admin-authorized backend operation and must not expose or allow unauthorized privilege escalation.
+### 5.7 Reports
+- Date range (inclusive nights), default last 6 months, max 366 nights; presets for last 6 months, this month, last 30 nights.
+- Summary cards: occupancy, room revenue (excluding GST), ADR, GST collected, total billed, rooms and nights.
+- Charts: room revenue by month (bar), occupancy by month (line), room revenue by room type (horizontal bar).
+- Tables: month by month and by room type.
+- A short "how these numbers are defined" note.
 
-### P1 — Visual polish and responsive behavior
+### 5.8 Staff & users (admin only)
+- List staff and admin accounts of the hotel with role and active state.
+- Add a staff or admin account (name, email, phone, temporary password, role).
+- Change role, deactivate or reactivate. Self-demotion/deactivation and removing the last active admin are blocked by the server.
+- Non-admin staff see an explanation instead of the page; the API also rejects them.
 
-- Use the supplied output screenshots as visual reference for user registration/login, customer dashboard, admin status cards, room table, Add Room form and users table.
-- Provide readable form labels, useful validation/errors and loading/empty states.
-- Keep the design cohesive rather than combining every optional UI library named in the notes.
+## 6. Business rules
 
-### P1 — Project setup and documentation
+### 6.1 Dates and time
+- All date-only values are `YYYY-MM-DD` and stored as UTC midnight.
+- "Today" is the current date in India Standard Time (UTC+5:30), computed on the server.
+- Check-in cannot be in the past. Check-out must be after check-in. Stay length is 1–30 nights for online and walk-in bookings.
 
-- Add a clear README with required tools, environment variables, installation commands, run commands, demo credentials/seed instructions where appropriate, and troubleshooting.
-- Keep the setup repeatable from a clean checkout.
+### 6.2 Pricing
+- Nightly base rate comes from the room type.
+- An eligible offer gives a percentage discount on each night.
+- GST is applied per night on the discounted (taxable) nightly value: **12%** when taxable ≤ ₹7,500, **18%** when taxable > ₹7,500.
+- All amounts are rounded to 2 decimals (`round2`).
+- `roomSubtotal` = sum of nightly base rates; `discountTotal` = sum of discounts; `taxTotal` = sum of GST; `total` = sum of nightly totals.
+- The server computes the quote for display and again when creating a booking. The booking stores a price snapshot.
 
-## 5. Non-functional requirements
+### 6.3 Offer eligibility
+An offer applies only when all of these hold:
+- It is active and belongs to the hotel.
+- Check-in is on or after `validFrom`, and the last night is on or before `validTo`.
+- Nights ≥ `minNights`.
+- Days between today and check-in ≥ `advanceDays`.
+- If `roomTypes` is non-empty, the room type is in the list.
 
-- **Security:** hash passwords, protect routes, validate inputs, keep secrets out of source control, and enforce authorization on the server.
-- **Correctness:** date-aware availability; server-side booking total and validation; reliable persisted booking status.
-- **Maintainability:** straightforward React/Express/Mongoose structure with separated route/controller/model concerns consistent with the MVC document.
-- **Usability:** responsive and understandable forms/tables/dashboards with useful error feedback.
-- **Reproducibility:** documented local setup and verifiable demo flow.
-- **Honesty:** distinguish implemented features from future items and test results from assumptions.
+### 6.4 Inventory and double-booking prevention
+- Each booking holds one physical room of the chosen room type for `[checkIn, checkOut)`.
+- Holds live in `Room.currentBookings` for `pending`, `confirmed` and `checked_in` bookings.
+- Allocation is a single-document conditional update: push the hold only if the room is not in maintenance and has no overlapping hold. If no room matches, the booking fails with `409 ROOM_UNAVAILABLE`.
+- Cancelling and checking out release the hold. Moving a room locks the new room first, then releases the old one.
+- Availability count = rooms of the type that are not in maintenance and have no overlapping hold.
 
-## 6. Out of scope unless owner confirms
+### 6.5 Booking status machine
 
-- Real payment gateway integration.
-- Storing or processing real payment card data directly.
-- Multiple hotels/chains, staff scheduling, analytics, email/SMS, loyalty systems, or advanced revenue tools.
-- Products, courses, instructors, doctors, students or other generic examples found in copied instructional text.
-- Features such as editing/deleting rooms beyond the documented optional note; add only if the core flow is complete or the owner requests them.
+```
+pending ──confirm (staff)──▶ confirmed ──check-in (staff)──▶ checked_in ──check-out (staff)──▶ checked_out
+   │                            │
+   └──────── cancel ────────────┴──▶ cancelled
+```
 
-## 7. Acceptance checklist
+- `pending` → `confirmed`: staff only; records demo payment if payment was pending.
+- `pending`/`confirmed` → `cancelled`: guest (only before check-in day) or staff (any time before check-in). Releases the room. Payment: `demo_paid` → `refunded_demo`; `pending` → `not_collected`.
+- `confirmed` → `checked_in`: staff only; today must be ≥ check-in and < check-out; room must be clean and not in maintenance; staff may pick another free clean room of the same type.
+- `checked_in` → `checked_out`: staff only; releases the room and marks it dirty (unless it is in maintenance), with a housekeeping log entry.
+- No other transitions are allowed.
 
-A submission candidate must demonstrate:
+### 6.6 Room and housekeeping rules
+- `Room.housekeeping` is `clean` or `dirty`.
+- Board status precedence: `maintenance` > `occupied` > `dirty` > `clean`.
+- Housekeeping changes are blocked on occupied rooms and rooms in maintenance.
+- Maintenance cannot start on an occupied room or a room with a hold that ends after today. It can start on a vacant room even if it is dirty.
+- A room's type can only be changed when it has no current or upcoming holds.
 
-1. Landing page navigation.
-2. Registration and login with validation.
-3. Protected customer dashboard and room listing.
-4. Room selection by date and booking persistence.
-5. Booking history with correct status and details.
-6. Booking cancellation and ownership enforcement.
-7. Admin dashboard with all four documented tabs.
-8. Admin-only room creation and users/bookings views.
-9. Database connection and clean setup from README.
-10. No secrets in committed files; no raw card/CVV persistence.
-11. Successful frontend build and a recorded smoke-test result.
-12. Public/accessible GitHub repo and demo video link submitted to Skill Wallet.
+### 6.7 Reports
+- Counted bookings: `confirmed`, `checked_in`, `checked_out`. Pending and cancelled are excluded.
+- Sold room-nights: one per night of a counted booking whose night date falls inside the range.
+- Room revenue = sum of nightly taxable room value (base rate − discount), excluding GST.
+- GST collected = sum of nightly GST. Total billed = room revenue + GST.
+- ADR = room revenue ÷ sold room-nights (0 when no room-nights).
+- Occupancy = sold room-nights ÷ (all physical rooms in the hotel × nights in range). Rooms in maintenance still count in the denominator.
+- Monthly series includes every month touched by the range, clipped to the range's nights.
+
+## 7. Non-functional requirements
+
+- Responsive layout from small phones to wide desktops; navigation collapses to a menu on small screens; the staff console uses a top pill navigation on narrow screens.
+- Loading, empty and error states on every data page.
+- Forms show server validation messages next to fields where possible and a clear error note otherwise.
+- No secrets in the repository; `.env` files are ignored.
+- Tests cover pricing, availability, auth, public APIs, bookings, staff APIs, reports and the seed.
+
+## 8. Out of scope
+
+- Real payments, refunds or payment gateway integration.
+- Email/SMS notifications and PDF generation on the server.
+- Multi-room or multi-hotel group bookings.
+- Staff accounts for hotels other than the flagship in the seed.
+- Real hotel inventory, photos, reviews or live rates.
+- Admin pages for creating hotels (hotels come from the seed dataset).

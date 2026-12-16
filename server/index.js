@@ -1,115 +1,94 @@
 /**
- * server/index.js — HotelPro Express entry point
+ * HotelPro API entry point.
+ * In production this Express app also serves the built React site (client/dist).
  */
-
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
+const mongoose = require('mongoose');
 const connectDB = require('./config/db');
+const apiRoutes = require('./routes');
+const { errorHandler, notFoundHandler } = require('./middleware/error');
 
-// Controllers for source-exact endpoints
-const { register, login } = require('./controllers/authController');
-const { getRooms } = require('./controllers/roomController');
-const { cancelBooking } = require('./controllers/bookingController');
-const { authMiddleware } = require('./middleware/auth');
-
-// Modular Routers
-const authRoutes = require('./routes/authRoutes');
-const roomRoutes = require('./routes/roomRoutes');
-const bookingRoutes = require('./routes/bookingRoutes');
-const adminRoutes = require('./routes/adminRoutes');
-
-// Load environment variables before anything else
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 8001;
+app.disable('x-powered-by');
+// Render and other proxies sit in front of the app in production.
+app.set('trust proxy', 1);
 
-// Track database connection state for health reporting
-let dbConnected = false;
-
-// ── Middleware ─────────────────────────────────────────────────────────────────
-
-// Configure allowed CORS origins:
-// Supports comma-separated origins via CLIENT_ORIGIN (e.g. "https://hotel.example.com").
-// When CLIENT_ORIGIN is not provided or set to localhost:5173, allows both localhost and 127.0.0.1
-// on port 5173 for local development without wildcard or credential compromise.
-const defaultLocalOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
-const configuredOrigins = process.env.CLIENT_ORIGIN
-  ? process.env.CLIENT_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
-  : defaultLocalOrigins;
-
-// If explicitly configured for local development, ensure both localhost and 127.0.0.1 work seamlessly
-const allowedOrigins = configuredOrigins.includes('http://localhost:5173') && !configuredOrigins.includes('http://127.0.0.1:5173')
-  ? [...configuredOrigins, 'http://127.0.0.1:5173']
-  : configuredOrigins;
+// ── CORS ──────────────────────────────────────────────────────────────────────
+const defaultOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+const envOrigins = (process.env.CLIENT_ORIGIN || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+const allowedOrigins = envOrigins.length > 0 ? envOrigins : defaultOrigins;
 
 app.use(
   cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (e.g. mobile apps, curl, server-to-server)
-      if (!origin || allowedOrigins.includes(origin)) {
+    origin(origin, callback) {
+      // Requests without an Origin header (curl, same-origin navigation) are allowed.
+      if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
         return callback(null, true);
       }
-      return callback(new Error('Not allowed by CORS'));
+      return callback(null, false);
     },
-    credentials: true,
   })
 );
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '100kb' }));
 
-// ── Health endpoint ────────────────────────────────────────────────────────────
-app.get('/health', (req, res) => {
-  res.status(200).json({
+// ── Health check ──────────────────────────────────────────────────────────────
+app.get('/api/health', (req, res) => {
+  res.json({
     status: 'ok',
-    project: 'HotelPro',
-    database: dbConnected ? 'connected' : 'disconnected',
-    timestamp: new Date().toISOString(),
+    database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    time: new Date().toISOString(),
   });
 });
 
-// ── Documented Explicit Routes ────────────────────────────────────────────────
-// Preserves exact paths named in source documents:
-// POST /SignUp, POST /Login, GET /GetRooms, POST /cancelbooking
-app.post('/SignUp', register);
-app.post('/Login', login);
-app.get('/GetRooms', getRooms);
-app.post('/cancelbooking', authMiddleware, cancelBooking);
+// ── API ───────────────────────────────────────────────────────────────────────
+app.use('/api', apiRoutes);
+app.use('/api', notFoundHandler);
 
-// ── API Modular Route Mounts ──────────────────────────────────────────────────
-app.use('/api/auth', authRoutes);
-app.use('/api/rooms', roomRoutes);
-app.use('/api/bookings', bookingRoutes);
-app.use('/api/admin', adminRoutes);
+// ── Built React site (production) ─────────────────────────────────────────────
+const clientDist = path.join(__dirname, '..', 'client', 'dist');
+const indexHtml = path.join(clientDist, 'index.html');
+if (fs.existsSync(indexHtml)) {
+  app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
+  app.get(/^\/(?!api(?:\/|$)).*/, (req, res) => {
+    res.sendFile(indexHtml);
+  });
+} else {
+  app.get('/', (req, res) => {
+    res.json({
+      name: 'HotelPro API',
+      message: 'API is running. Build the client (npm run build) to serve the website here.',
+    });
+  });
+}
 
-// ── Centralised error handler ─────────────────────────────────────────────────
-// eslint-disable-next-line no-unused-vars
-app.use((err, req, res, next) => {
-  const status = err.status || 500;
-  const message = err.message || 'Internal server error';
-  res.status(status).json({ message });
-});
-
-// ── 404 catch-all ─────────────────────────────────────────────────────────────
 app.use((req, res) => {
   res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
 });
+app.use(errorHandler);
 
 // ── Start ─────────────────────────────────────────────────────────────────────
-const startServer = async () => {
-  app.listen(PORT, async () => {
-    console.log(`[Server] HotelPro API running on http://localhost:${PORT}`);
-
-    try {
-      await connectDB();
-      dbConnected = true;
-    } catch {
-      console.warn('[Server] Running without database connection — data operations will fail.');
-    }
+async function startServer() {
+  const port = Number(process.env.PORT) || 8001;
+  try {
+    await connectDB();
+  } catch (err) {
+    console.error('[Server] Could not connect to MongoDB. Exiting.', err.message);
+    process.exit(1);
+  }
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`[Server] HotelPro API running on port ${port}`);
   });
-};
+}
 
 if (require.main === module) {
   startServer();

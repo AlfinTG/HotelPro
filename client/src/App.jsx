@@ -1,66 +1,85 @@
-import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
-import Navbar from './components/Navbar';
-import ProtectedRoute from './components/ProtectedRoute';
-import AdminRoute from './components/AdminRoute';
+import { useEffect } from 'react';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import SiteLayout from './components/SiteLayout';
+import StaffLayout from './components/StaffLayout';
+import { ProtectedRoute, StaffRoute } from './components/RouteGuards';
 
 import Home from './pages/Home';
+import Hotels from './pages/Hotels';
+import HotelDetail from './pages/HotelDetail';
+import RoomDetail from './pages/RoomDetail';
+import Checkout from './pages/Checkout';
 import Login from './pages/Login';
 import Register from './pages/Register';
-import RoomList from './pages/RoomList';
+import BookingDetail from './pages/BookingDetail';
 import MyBookings from './pages/MyBookings';
-import AdminDashboard from './pages/AdminDashboard';
+import InvoicePage from './pages/InvoicePage';
+import Profile from './pages/Profile';
+import NotFound from './pages/NotFound';
+
+import FrontDesk from './pages/staff/FrontDesk';
+import RoomBoard from './pages/staff/RoomBoard';
+import WalkIn from './pages/staff/WalkIn';
+import StaffBookings from './pages/staff/StaffBookings';
+import Guests from './pages/staff/Guests';
+import RoomsRates from './pages/staff/RoomsRates';
+import Reports from './pages/staff/Reports';
+import StaffUsers from './pages/staff/StaffUsers';
+
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (hash) {
+      const el = document.querySelector(hash);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+    }
+    window.scrollTo(0, 0);
+  }, [pathname, hash]);
+  return null;
+}
 
 export default function App() {
   return (
-    <div className="bg-light min-vh-100 d-flex flex-column">
-      <Navbar />
-
-      <main className="flex-grow-1">
-        <Routes>
-          {/* Public routes */}
+    <>
+      <ScrollToTop />
+      <Routes>
+        <Route element={<SiteLayout />}>
           <Route path="/" element={<Home />} />
+          <Route path="/hotels" element={<Hotels />} />
+          <Route path="/hotels/:slug" element={<HotelDetail />} />
+          <Route path="/rooms/:id" element={<RoomDetail />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
 
-          {/* Customer protected routes */}
-          <Route
-            path="/rooms"
-            element={
-              <ProtectedRoute>
-                <RoomList />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/my-bookings"
-            element={
-              <ProtectedRoute>
-                <MyBookings />
-              </ProtectedRoute>
-            }
-          />
+          <Route element={<ProtectedRoute />}>
+            <Route path="/book/:roomTypeId" element={<Checkout />} />
+            <Route path="/booking/:id" element={<BookingDetail />} />
+            <Route path="/account" element={<Navigate to="/account/bookings" replace />} />
+            <Route path="/account/bookings" element={<MyBookings />} />
+            <Route path="/account/bookings/:id" element={<BookingDetail />} />
+            <Route path="/account/bookings/:id/invoice" element={<InvoicePage />} />
+            <Route path="/account/profile" element={<Profile />} />
+          </Route>
 
-          {/* Admin protected routes */}
-          <Route
-            path="/admin"
-            element={
-              <AdminRoute>
-                <AdminDashboard />
-              </AdminRoute>
-            }
-          />
+          <Route path="*" element={<NotFound />} />
+        </Route>
 
-          {/* Fallback to Home */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-
-      <footer className="bg-white border-top py-3 text-center text-muted small mt-auto">
-        <div className="container">
-          HotelPro &copy; 2026 &bull; Verified Full Stack Hotel Booking and Management System
-        </div>
-      </footer>
-    </div>
+        <Route element={<StaffRoute />}>
+          <Route path="/staff" element={<StaffLayout />}>
+            <Route index element={<FrontDesk />} />
+            <Route path="board" element={<RoomBoard />} />
+            <Route path="walk-in" element={<WalkIn />} />
+            <Route path="bookings" element={<StaffBookings />} />
+            <Route path="guests" element={<Guests />} />
+            <Route path="rooms" element={<RoomsRates />} />
+            <Route path="reports" element={<Reports />} />
+            <Route path="users" element={<StaffUsers />} />
+          </Route>
+        </Route>
+      </Routes>
+    </>
   );
 }

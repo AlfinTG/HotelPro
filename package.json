@@ -1,8 +1,15 @@
 {
   "name": "hotelpro",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
+  "description": "HotelPro — Indore hotel discovery and hotel operations demo (MERN course project)",
   "scripts": {
-    "test": "cd server && npm test"
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "test": "npm --prefix server test",
+    "build": "npm --prefix client run build",
+    "seed": "npm --prefix server run seed",
+    "start": "npm --prefix server start",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev"
   }
 }

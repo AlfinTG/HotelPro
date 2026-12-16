@@ -1,74 +1,68 @@
-# Security Requirements — Hotel Management
+# Security
 
-## 1. Purpose
+This document describes the security controls that exist in the project and the gaps that remain. It is a course demo, so treat it as a learning project, not a hardened production system.
 
-This is a course project, but it should demonstrate basic secure full-stack practices. Security rules in this document supplement the functional requirements; they do not authorize dropping the documented features without recording a decision.
+## 1. Authentication
 
-## 2. Authentication
+- Passwords are hashed with **bcryptjs** (cost factor 10) before storage. Only `passwordHash` is stored, and the field is `select: false` in Mongoose so it is not returned by normal queries. API responses use `toSafeObject()`, which removes the hash.
+- Passwords must be 8–72 characters. Registration requires name, email, phone and password; email is normalised to lowercase and must be unique.
+- Sessions use **JWT bearer tokens** signed with `JWT_SECRET` (HS256, 7-day expiry). The token payload contains only the user id.
+- `authMiddleware` verifies the token, then loads the user from the database on every request. This means deactivated accounts are rejected immediately and role or hotel changes take effect without waiting for token expiry.
+- The client stores the token and a copy of the user in `localStorage` and sends `Authorization: Bearer <token>` on each request. A 401 response clears the stored session.
+- Login and register are rate-limited: 60 requests per 15 minutes per IP (`express-rate-limit`), skipped when `NODE_ENV=test`. `trust proxy` is enabled for hosts behind a reverse proxy.
+- Changing a password requires the current password and signs the user out on the client.
 
-- Hash passwords with the documented `bcryptjs` dependency or a compatible password-hashing library.
-- Never store plaintext passwords or confirm-password values.
-- Never return password hashes to the frontend.
-- Keep the JWT signing secret in server environment configuration only.
-- Validate token signature and expiry on protected routes.
-- Handle missing, malformed and expired tokens cleanly.
-- Clear client session state on logout.
-- Use an appropriate token/session approach consistently; the source mentions `localStorage`, so do not change it silently. If JWT is stored in localStorage, understand and mitigate the risk from cross-site scripting.
+## 2. Authorization
 
-## 3. Role-based authorization
+| Area | Rule | Where enforced |
+|---|---|---|
+| Public site | No auth for hotels, availability, offers | public routes |
+| Create booking | Any signed-in user (guest, staff or admin) | `authMiddleware` on `/api/bookings` |
+| View booking / invoice | Owner (`booking.user`) or staff/admin of the booking's hotel | `loadOwnedBooking` in `bookingController` |
+| Cancel booking (guest) | Owner only, and only before the check-in day (IST) | `cancelBooking` + `cancelBookingCore` |
+| Staff routes | Role `staff` or `admin` **and** a linked hotel; every query filters by `req.hotelId` | `requireStaff` on `/api/staff/*` |
+| Staff accounts | Role `admin` of the hotel | `requireHotelAdmin` on `/api/staff/users*` |
+| Staff account protections | Cannot demote/deactivate yourself; cannot remove the last active admin | `updateStaff` |
+| Public sign-up | Always creates role `guest`; role and hotel are never read from the request body | `register` schema and controller |
+| Walk-in booking | Room type must belong to the staff member's hotel | `createWalkIn` |
+| Room/offer/room-type changes | Records must belong to `req.hotelId`; offer room types must belong to the hotel | `inventoryController` |
+| Front-end routes | `ProtectedRoute` and `StaffRoute` redirect; the admin page shows an explanation for non-admins | client route guards (UX only; API is the real check) |
 
-The product defines customer/ordinary user and admin roles. Authorization must be checked on every protected API operation, not only by hiding UI tabs.
+## 3. Input validation and output
 
-**Important source conflict:** the source User Flow says the public registration form requires a User Type selection with Admin/Ordinary values. A public request must not be allowed to grant admin privileges just by submitting `type: "admin"`. Use trusted admin seeding/invitation or an explicit approved mechanism. Record whether the UI still displays a role selector in `DECISIONS_AND_CONFLICTS.md`; do not silently pretend the source did not ask for it.
+- Every request body and relevant query is validated with **Zod** schemas before the controller runs. Unknown fields are stripped by Zod's default object behaviour.
+- Mongoose schema validators (ranges, enums, lengths) act as a second check.
+- IDs in params are checked with `mongoose.Types.ObjectId.isValid` before querying; invalid IDs return 404/400 instead of a cast error.
+- Search text for guest and booking search is escaped before building a regular expression, so user input cannot inject regex patterns.
+- JSON bodies are limited to 100 KB. Photo URLs must be valid URLs; text fields have maximum lengths.
+- Errors return a friendly `message`, an optional `code` and optional field errors. Unexpected errors return a generic 500 message; stack traces are never sent to clients.
+- React escapes rendered text by default; no `dangerouslySetInnerHTML` is used.
 
-- Customer endpoints operate on the authenticated user's own bookings.
-- Admin-only endpoints protect room creation and system-wide views of bookings/users.
-- Do not expose other users' sensitive fields.
+## 4. Business-logic protections
 
-## 4. Payment data
+- **Prices are never trusted from the client.** The server looks up the room type rate, validates the offer, and computes the quote when creating a booking.
+- **Double booking** is prevented with an atomic single-document conditional update on the room (`$not/$elemMatch` overlap filter + `$push` of the hold).
+- **Status transitions** are checked in the service layer, not just hidden in the UI. For example, check-in requires `confirmed`, today inside the stay window, a clean room and no maintenance; check-out requires `checked_in`.
+- **Maintenance and housekeeping** are blocked on occupied rooms and rooms with current or upcoming holds where required.
+- **Booking references** are random and retried on collision; the field is unique.
+- **No card data.** The booking schema has no card fields. Payment is a status flag with a simulated reference.
 
-The source ERD contains card number, CVV, expiry and cardholder name. Do not store raw card number/CVV in MongoDB or logs. The course notes do not define a provider or secure payment integration. Use a clearly labelled simulated payment/confirmation flow unless a payment provider and its supported checkout model are explicitly selected. If real payments are required, use provider-hosted/tokenized checkout and store only safe references/status.
+## 5. Secrets and configuration
 
-## 5. Input and data validation
+- `.env` files are ignored by git; only `.env.example` files with placeholders are tracked.
+- `JWT_SECRET` and `MONGO_URI` come from the environment. The database connection log prints only host and database name, never the URI or credentials.
+- CORS allows only the configured origins (or localhost Vite origins by default). Requests without an `Origin` header (curl, same-origin) are allowed. In the single-origin production setup, the browser calls the same origin, so CORS is not involved.
+- `x-powered-by` is disabled.
 
-- Validate all client input on the server.
-- Normalize and validate email before uniqueness checks.
-- Reject malformed room IDs and booking IDs.
-- Reject past/invalid/reversed date intervals according to the approved product rule.
-- Calculate booking duration and total price server-side.
-- Do not trust client-submitted status, user ID, role, room availability, total amount or booking owner.
-- Restrict uploaded file types, size and names if Multer uploads are implemented; otherwise avoid adding file upload complexity when URLs are sufficient.
+## 6. Known gaps and honest limits
 
-## 6. Secrets and configuration
-
-- Commit `.env.example` with placeholder values only.
-- Add `.env`, private keys, real credentials, tokens and local database dumps to `.gitignore`.
-- Do not insert real admin passwords in docs or source code.
-- Do not log passwords, tokens, raw payment details or full sensitive request bodies.
-- Keep the Mongo URI and JWT secret server-side.
-- Frontend environment variables must not contain server-only secrets.
-
-## 7. Database and booking integrity
-
-- Enforce unique email at the database level as well as in application logic.
-- Check booking availability on the backend immediately before persistence.
-- Validate booking ownership on read/cancel operations.
-- Handle concurrent booking attempts as safely as the chosen data model allows. If `count` represents multiple units, document how inventory is decremented/locked or reconciled.
-- Use explicit allowed booking statuses.
-
-## 8. HTTP and error hygiene
-
-- Configure CORS for the real frontend origin in deployment; do not assume permissive CORS is secure for production.
-- Return useful but non-sensitive errors.
-- Do not expose stack traces, environment variables or secrets to clients.
-- Use a centralized error handler where practical.
-
-## 9. Definition of security done
-
-- A password is stored only as a hash.
-- Unauthenticated access to protected APIs fails.
-- A customer cannot access admin-only APIs or another user's bookings.
-- Public signup cannot silently produce an admin account.
-- No committed `.env` or real secrets are present.
-- No raw card/CVV data is stored.
-- Booking amounts and availability decisions are made by the backend.
+- **No refresh tokens or token revocation list.** A stolen token stays valid until it expires (7 days) unless the account is deactivated or deleted. Changing a password does not invalidate existing tokens on the server.
+- **Tokens in `localStorage`** are readable by any script running on the page. This is a common SPA trade-off; a production app should consider httpOnly cookies with CSRF protection.
+- **No email verification, password reset or multi-factor authentication.**
+- **Rate limiting** covers only login and register. Other endpoints have no per-user throttling.
+- **No security headers** such as CSP or HSTS are set by Express (a host or reverse proxy can add them).
+- **No audit log** for staff actions beyond the booking `history` and `housekeepinglogs` collections.
+- **Demo accounts have public passwords** in the README and on the sign-in page. Do not reuse these credentials anywhere real.
+- **Seed script** deletes all app data in the target database. Run it only against the demo database.
+- **Free hosting** may sleep and has limited resources; this is not a security control.
+- Dependencies are pinned through lockfiles; run `npm audit` before any real deployment and update as needed.

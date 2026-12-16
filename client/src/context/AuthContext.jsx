@@ -1,18 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import api from '../utils/api';
 
 const AuthContext = createContext(null);
 
-/**
- * Provides auth state (currentUser, token) and helpers (login, logout).
- * Token and safe user object are persisted in localStorage.
- * Validates session against GET /api/auth/me on mount to handle expired or invalidated tokens.
- *
- * NOTE: localStorage is used based on project conventions (D-04).
- * Tokens expire server-side after 24 hours.
- */
 export function AuthProvider({ children }) {
-  const [currentUser, setCurrentUser] = useState(() => {
+  const [user, setUser] = useState(() => {
     try {
       const raw = localStorage.getItem('hotelpro_user');
       return raw ? JSON.parse(raw) : null;
@@ -20,47 +12,58 @@ export function AuthProvider({ children }) {
       return null;
     }
   });
+  const [ready, setReady] = useState(false);
 
   const logout = useCallback(() => {
     localStorage.removeItem('hotelpro_token');
     localStorage.removeItem('hotelpro_user');
-    setCurrentUser(null);
+    setUser(null);
   }, []);
 
-  const login = useCallback((token, user) => {
+  const login = useCallback((token, nextUser) => {
     localStorage.setItem('hotelpro_token', token);
-    localStorage.setItem('hotelpro_user', JSON.stringify(user));
-    setCurrentUser(user);
+    localStorage.setItem('hotelpro_user', JSON.stringify(nextUser));
+    setUser(nextUser);
   }, []);
 
-  // Validate session against backend on mount
+  const setAndStoreUser = useCallback((nextUser) => {
+    localStorage.setItem('hotelpro_user', JSON.stringify(nextUser));
+    setUser(nextUser);
+  }, []);
+
   useEffect(() => {
     const token = localStorage.getItem('hotelpro_token');
-    if (!token) return;
-
+    if (!token) {
+      setReady(true);
+      return;
+    }
     api
       .get('/api/auth/me')
       .then((res) => {
-        if (res.data?.user) {
-          setCurrentUser(res.data.user);
-          localStorage.setItem('hotelpro_user', JSON.stringify(res.data.user));
-        }
+        setAndStoreUser(res.data.user);
       })
       .catch((err) => {
-        if (err.response?.status === 401) {
-          logout();
-        }
-      });
-  }, [logout]);
+        if (err.response && [401, 403].includes(err.response.status)) logout();
+      })
+      .finally(() => setReady(true));
+  }, [logout, setAndStoreUser]);
 
-  const isAuthenticated = !!currentUser;
-  const isAdmin = currentUser?.role === 'admin';
-
-  return (
-    <AuthContext.Provider value={{ currentUser, isAuthenticated, isAdmin, login, logout }}>
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      user,
+      ready,
+      token: typeof window !== 'undefined' ? localStorage.getItem('hotelpro_token') : null,
+      isAuthenticated: !!user,
+      isStaff: !!user && ['staff', 'admin'].includes(user.role),
+      isAdmin: !!user && user.role === 'admin',
+      login,
+      logout,
+      setAndStoreUser,
+    }),
+    [user, ready, login, logout, setAndStoreUser]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

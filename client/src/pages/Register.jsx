@@ -1,239 +1,122 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import api from '../utils/api';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { UserPlus } from 'lucide-react';
+import api, { errorMessage, fieldErrors } from '../utils/api';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { Spinner } from '../components/ui';
+
+function safeNext(next) {
+  if (!next || !next.startsWith('/') || next.startsWith('//')) return '';
+  return next;
+}
 
 export default function Register() {
-  const [form, setForm] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    password: '',
-    c_password: '',
-    userType: 'customer', // visible selector only — backend always creates 'customer'
-  });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [params] = useSearchParams();
   const navigate = useNavigate();
+  const { login, isAuthenticated, isStaff } = useAuth();
+  const toast = useToast();
+  const next = safeNext(params.get('next'));
 
-  const handleChange = (e) => {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-  };
+  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', confirm: '' });
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e) => {
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate(next || (isStaff ? '/staff' : '/account/bookings'), { replace: true });
+    }
+  }, [isAuthenticated, isStaff, next, navigate]);
+
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const submit = async (e) => {
     e.preventDefault();
-    setError(null);
-
-    if (form.password !== form.c_password) {
-      setError('Passwords do not match.');
+    setError('');
+    setErrors({});
+    const local = {};
+    if (!form.name.trim()) local.name = 'Enter your full name.';
+    if (!form.email.trim()) local.email = 'Enter your email.';
+    if (!form.phone.trim()) local.phone = 'Enter your phone number.';
+    if (form.password.length < 8) local.password = 'Use at least 8 characters.';
+    if (form.password !== form.confirm) local.confirm = 'Passwords do not match.';
+    if (Object.keys(local).length > 0) {
+      setErrors(local);
       return;
     }
-
-    if (form.password.length < 6) {
-      setError('Password must be at least 6 characters long.');
-      return;
-    }
-
-    setLoading(true);
-
+    setBusy(true);
     try {
-      // Option B: userType is included in the request so that the server-side
-      // security behavior is explicit and testable.  The backend ignores it and
-      // always assigns role: 'customer' regardless of this value.
-      await api.post('/SignUp', {
-        name: form.name.trim(),
-        email: form.email.trim(),
-        phone: form.phone.trim(),
+      const res = await api.post('/api/auth/register', {
+        name: form.name,
+        email: form.email,
+        phone: form.phone,
         password: form.password,
-        c_password: form.c_password,
-        userType: form.userType,
       });
-
-      navigate('/login', {
-        state: { message: 'Registration successful! You can now log in.' },
-      });
+      login(res.data.token, res.data.user);
+      toast.success('Account created. Welcome to HotelPro.');
+      navigate(next || '/account/bookings', { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Registration failed.');
+      setError(errorMessage(err, 'Could not create the account.'));
+      setErrors(fieldErrors(err));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
   return (
-    <div className="container py-5">
-      <div className="row justify-content-center">
-        <div className="col-md-7 col-lg-6">
-          <div className="card shadow-sm border-0 p-4">
-            <div className="text-center mb-4">
-              <h2 className="fw-bold" style={{ color: '#004080' }}>Create Your Account</h2>
-              <p className="text-muted small">
-                Join HotelPro to browse rooms and manage your reservations.
-              </p>
+    <div className="page">
+      <div className="container" style={{ maxWidth: 560 }}>
+        <div className="card card-pad stack">
+          <div>
+            <div className="eyebrow">Guest account</div>
+            <h1 style={{ fontSize: '1.9rem', marginBottom: 4 }}>Create your account</h1>
+            <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+              Save your details for faster booking, see your stays and download demo invoices. This creates a guest account only.
+            </p>
+          </div>
+
+          <form className="stack" onSubmit={submit} noValidate>
+            <div className="field">
+              <label htmlFor="reg-name">Full name</label>
+              <input id="reg-name" value={form.name} onChange={set('name')} autoComplete="name" maxLength={100} />
+              {errors.name && <span className="error">{errors.name}</span>}
             </div>
-
-            {error && (
-              <div className="alert alert-danger py-2 small" role="alert">
-                {error}
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="reg-email">Email</label>
+                <input id="reg-email" type="email" value={form.email} onChange={set('email')} autoComplete="email" />
+                {errors.email && <span className="error">{errors.email}</span>}
               </div>
-            )}
-
-            <form onSubmit={handleSubmit}>
-              <div className="mb-3">
-                <label className="form-label small fw-semibold" htmlFor="regName">
-                  Full Name
-                </label>
-                <input
-                  id="regName"
-                  name="name"
-                  type="text"
-                  className="form-control"
-                  required
-                  placeholder="e.g. Jane Doe"
-                  value={form.name}
-                  onChange={handleChange}
-                />
+              <div className="field">
+                <label htmlFor="reg-phone">Phone</label>
+                <input id="reg-phone" type="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" />
+                {errors.phone && <span className="error">{errors.phone}</span>}
               </div>
-
-              <div className="mb-3">
-                <label className="form-label small fw-semibold" htmlFor="regEmail">
-                  Email Address
-                </label>
-                <input
-                  id="regEmail"
-                  name="email"
-                  type="email"
-                  className="form-control"
-                  required
-                  placeholder="name@example.com"
-                  value={form.email}
-                  onChange={handleChange}
-                  autoComplete="email"
-                />
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label small fw-semibold" htmlFor="regPhone">
-                  Phone Number
-                </label>
-                <input
-                  id="regPhone"
-                  name="phone"
-                  type="tel"
-                  className="form-control"
-                  required
-                  placeholder="e.g. 555-0199"
-                  value={form.phone}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <div className="row g-2 mb-3">
-                <div className="col-md-6">
-                  <label className="form-label small fw-semibold" htmlFor="regPassword">
-                    Password
-                  </label>
-                  <input
-                    id="regPassword"
-                    name="password"
-                    type="password"
-                    className="form-control"
-                    required
-                    minLength={6}
-                    placeholder="Min 6 characters"
-                    value={form.password}
-                    onChange={handleChange}
-                    autoComplete="new-password"
-                  />
-                </div>
-                <div className="col-md-6">
-                  <label className="form-label small fw-semibold" htmlFor="regCPassword">
-                    Confirm Password
-                  </label>
-                  <input
-                    id="regCPassword"
-                    name="c_password"
-                    type="password"
-                    className="form-control"
-                    required
-                    minLength={6}
-                    placeholder="Re-enter password"
-                    value={form.c_password}
-                    onChange={handleChange}
-                    autoComplete="new-password"
-                  />
-                </div>
-              </div>
-
-              {/* ── User Type selector (R-03 / D-06) ──────────────────────────────
-                  The source User Flow and PRD require a visible "User Type" field
-                  with Customer/Ordinary and Admin options (DECISIONS_AND_CONFLICTS.md D-06).
-                  The backend ignores this field and always creates a customer account.
-                  See server/controllers/authController.js register() for enforcement.
-              ─────────────────────────────────────────────────────────────────── */}
-              <div className="mb-3">
-                <fieldset>
-                  <legend className="form-label small fw-semibold mb-2">Account Type</legend>
-                  <div className="d-flex gap-4">
-                    <div className="form-check">
-                      <input
-                        className="form-check-input"
-                        type="radio"
-                        name="userType"
-                        id="typeCustomer"
-                        value="customer"
-                        checked={form.userType === 'customer'}
-                        onChange={handleChange}
-                      />
-                      <label className="form-check-label" htmlFor="typeCustomer">
-                        Customer / Ordinary
-                      </label>
-                    </div>
-                    <div className="form-check">
-                      <input
-                        className="form-check-input"
-                        type="radio"
-                        name="userType"
-                        id="typeAdmin"
-                        value="admin"
-                        checked={form.userType === 'admin'}
-                        onChange={handleChange}
-                      />
-                      <label className="form-check-label" htmlFor="typeAdmin">
-                        Admin
-                      </label>
-                    </div>
-                  </div>
-                </fieldset>
-
-                {form.userType === 'admin' && (
-                  <div
-                    className="alert alert-info py-2 mt-2 small mb-0"
-                    role="note"
-                  >
-                    ℹ️ Selecting <strong>Admin</strong> during public registration does not
-                    grant administrative privileges. Admin accounts must be provisioned
-                    separately by an existing administrator.
-                  </div>
-                )}
-              </div>
-
-              <button
-                type="submit"
-                className="btn w-100 fw-semibold text-white py-2 mt-2"
-                style={{ background: '#004080' }}
-                disabled={loading}
-              >
-                {loading ? 'Creating Account...' : 'Sign Up'}
-              </button>
-            </form>
-
-            <div className="text-center mt-4 pt-2 border-top">
-              <p className="text-muted small mb-0">
-                Already have an account?{' '}
-                <Link to="/login" className="fw-semibold text-decoration-none" style={{ color: '#004080' }}>
-                  Sign in here
-                </Link>
-              </p>
             </div>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="reg-password">Password</label>
+                <input id="reg-password" type="password" value={form.password} onChange={set('password')} autoComplete="new-password" />
+                {errors.password ? <span className="error">{errors.password}</span> : <span className="hint">At least 8 characters.</span>}
+              </div>
+              <div className="field">
+                <label htmlFor="reg-confirm">Confirm password</label>
+                <input id="reg-confirm" type="password" value={form.confirm} onChange={set('confirm')} autoComplete="new-password" />
+                {errors.confirm && <span className="error">{errors.confirm}</span>}
+              </div>
+            </div>
+            {error && <div className="notice notice-error" role="alert">{error}</div>}
+            <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
+              {busy ? <Spinner light /> : <UserPlus size={17} />} Create guest account
+            </button>
+          </form>
+
+          <p className="tiny muted" style={{ margin: 0, textAlign: 'center' }}>
+            Already have an account? <Link to={next ? `/login?next=${encodeURIComponent(next)}` : '/login'} style={{ textDecoration: 'underline' }}>Sign in</Link>
+          </p>
+          <div className="demo-note" style={{ margin: 0 }}>
+            Hotel staff and admin accounts are created by the hotel admin from the hotel desk. Public sign-up always creates a guest account.
           </div>
         </div>
       </div>

@@ -1,110 +1,105 @@
-# Source Conflicts and Decision Register
+# Decisions and conflicts
 
-## 1. Why this document exists
+This file records the main decisions made while rebuilding the project, what was replaced from the original repository, and how conflicting requirements were resolved.
 
-The original materials were assembled from copied course notes, screenshots and implementation examples. Some details are inconsistent. This register preserves those source details and makes proposed normalization explicit. Do not silently choose one value and later claim the source was unanimous.
+## 1. What changed from the original project
 
-## 2. Source-of-truth order
+The original repository was a generic MERN hotel booking CRUD course project with Bootstrap/MDB styling, a small set of server files and old documents that claimed more than the code did. The rebuild keeps the **HotelPro** brand and the MERN stack, and replaces the rest:
 
-Unless the project owner states otherwise:
+| Area | Before | Now |
+|---|---|---|
+| Scope | Generic hotel CRUD | Indore hotel discovery + hotel operations console for one hotel per staff account |
+| UI | Bootstrap + MDB React UI kit | Custom CSS design system, React Router pages, Recharts, Lucide icons |
+| Server | Small Express app with old routes/tests | Layered Express app: routes → controllers → services → models, Zod validation, central error handling |
+| Data model | Basic hotel/room/booking | Users with roles and hotel link, hotels, room types, physical rooms with holds, offers, bookings with price snapshot and history, housekeeping logs |
+| Inventory | No real date-based inventory | Atomic room holds per date range; no double booking |
+| Pricing | Client-side / simple | Server-side per-night pricing with offer discount and GST slabs |
+| Payments | Unclear / claimed real | Explicitly simulated demo payment; no card fields |
+| Staff side | Not present or partial | Front desk, room board, walk-in, bookings, guests, rooms & rates, offers, reports, staff admin |
+| Docs | Old claims (PDF/DOCX/MD) | Rewritten Markdown documents that match the code |
+| Tests | Old tests for removed code | 89 tests against a real MongoDB test database |
+| Demo data | Small/static | Deterministic seed with 11 real Indore hotels, 48 rooms, ~2,670 bookings, sources and disclaimers |
 
-1. Current explicit instruction from the owner.
-2. Hotel-specific feature/user-flow/ER/architecture documents and output reference screenshots.
-3. Detailed hotel backend and setup steps.
-4. Generic code snippets embedded in copied instructional material.
-5. Proposed defaults in this register.
+Old server app files, old tests, old scripts and all old files in `DOCUMENTS/` were removed so no stale claims remain.
 
-Security safeguards such as protecting secrets and not persisting raw card/CVV data still apply. If a source requirement materially conflicts with safe implementation, raise the conflict and preserve it in this log.
+## 2. Key decisions
 
-## 3. Conflicts and proposed defaults
+### 2.1 Roles and hotel scoping
+- **Decision:** three roles — `guest`, `staff`, `admin`. Staff and admin accounts belong to exactly one hotel (`User.hotel`). Every staff endpoint filters by `req.hotelId`.
+- **Why:** the operations console is for a single hotel. Hotel scoping prevents staff of one hotel from reading or changing another hotel's bookings, rooms, offers or guests.
+- **Consequence:** the seed creates staff accounts only for the flagship hotel (Sayaji Indore). Public sign-up always creates guests.
 
-### D-01 — Product name
+### 2.2 One room per booking, physical room holds
+- **Decision:** every booking is for one room type and one physical room. Inventory is tracked as holds in `Room.currentBookings` for `pending`, `confirmed` and `checked_in` bookings. Allocation is a single-document conditional `findOneAndUpdate` with an overlap filter.
+- **Why:** this prevents double booking without multi-document transactions, so it works on a standalone MongoDB instance and on Atlas M0. It also lets staff assign or move a specific room.
+- **Consequence:** no multi-room bookings; a room is chosen at booking time (the first free room of the type), and staff can move it before check-in.
 
-- **Source evidence:** `Overview.docx` and the Skill Wallet workspace title use **HotelPro**. `OUTPUT SCREENSHORTS.docx` conclusion uses **Roomly**.
-- **Proposed default:** use **HotelPro** as the UI/README project name because it is used in the overview and workspace title.
-- **Status:** proposed; owner can change it before the UI is built.
+### 2.3 Price calculation
+- **Decision:** nightly base rate from the room type; offer percent off per night; GST per night on the discounted value at 12% up to and including ₹7,500 and 18% above; round to 2 decimals; maximum 30 nights.
+- **Why:** simple, explainable rules that can be tested at the slab boundary. Per-night GST matches how the slab is described ("per night").
+- **Consequence:** the booking stores a full price snapshot; later rate changes do not alter existing bookings. The client never sends prices.
 
-### D-02 — Folder naming
+### 2.4 Payment simulation
+- **Decision:** two methods only. `demo_online` confirms the booking at once with payment status `demo_paid` and a simulated reference. `pay_at_hotel` creates a `pending` booking with payment `pending`; staff confirm it at the desk and record the demo payment.
+- **Why:** keeps the booking flow realistic without a payment gateway or card data.
+- **Consequence:** cancelling a demo-paid booking sets payment to `refunded_demo`; cancelling an unpaid booking sets `not_collected`. No money moves.
 
-- **Source evidence:** setup text uses `Client`/`Server`; execution instructions use lowercase `client`/`server` and commands `cd client` / `cd ../server`.
-- **Proposed default:** lowercase `client/` and `server/` folders to match common paths and explicit execution commands.
-- **Status:** proposed.
+### 2.5 Booking statuses
+- **Decision:** `pending`, `confirmed`, `checked_in`, `checked_out`, `cancelled`, with explicit allowed transitions in `bookingService.js`.
+- **Why:** matches the front-desk workflow and makes reports well-defined (count only confirmed, checked-in and checked-out).
 
-### D-03 — Backend entry point
+### 2.6 Check-in and check-out rules
+- **Decision:** check-in requires `confirmed`, today in `[checkIn, checkOut)` (IST), a clean room and no maintenance. Staff may switch to another free clean room of the same type during check-in. Check-out marks the room dirty (unless in maintenance) and logs it.
+- **Why:** mirrors real front-desk constraints and makes the room board meaningful.
+- **Consequence:** a dirty room blocks check-in until housekeeping marks it clean. The seed keeps the flagship's guaranteed arrival room clean so the demo works immediately.
 
-- **Source evidence:** `SERVER SETUP.docx` says create `server.js`; detailed Backend Development and execution steps say `index.js` and use `nodemon index.js`.
-- **Proposed default:** use `server/index.js` as the entry point, because the detailed backend and execution instructions both reference it.
-- **Status:** proposed.
+### 2.7 Room board status
+- **Decision:** board status is derived, not stored: maintenance > occupied > dirty > clean. "Occupied" means there is a `checked_in` booking for the room.
+- **Why:** one source of truth; avoids a stored status going out of sync with bookings.
+- **Consequence:** housekeeping changes are blocked on occupied and maintenance rooms; occupied rooms are freed only by check-out.
 
-### D-04 — Backend port
+### 2.8 Reports definitions
+- **Decision:** count only `confirmed`, `checked_in`, `checked_out`; count room-nights per night inside the range; room revenue excludes GST; ADR = room revenue ÷ sold room-nights; occupancy = sold room-nights ÷ (all physical rooms × nights in range), including maintenance rooms in the denominator.
+- **Why:** clear, testable definitions that match common hotel reporting.
+- **Consequence:** pending and cancelled bookings do not appear in revenue or occupancy. A room in maintenance lowers occupancy rather than being removed from the denominator (documented on the reports page).
 
-- **Source evidence:** execution guide explicitly says backend runs on `http://localhost:8001`; the embedded code screenshot was previously read as showing a different port (8000).
-- **Proposed default:** use port `8001`, controlled by `PORT` in server `.env`, with README updated to match the actual application.
-- **Status:** proposed; confirm from readable source if exact screenshot value is important.
+### 2.9 Demo data and honesty
+- **Decision:** use real Indore hotel names, areas and addresses from public sources, and clearly label everything else as sample data. Use free Unsplash photos as representative images. Write original sample descriptions and policies.
+- **Why:** the project should look real without copying copyrighted content or implying partnerships.
+- **Consequence:** every public page carries a demo strip; hotel pages show source links; invoices and payments are marked demo.
 
-### D-05 — MongoDB database name/URI
+### 2.10 Deterministic seed
+- **Decision:** a fixed PRNG seed (`20261216`) and fixed generation rules, with anchors relative to "today" (IST) for the flagship hotel.
+- **Why:** repeatable demos and reliable tests, while still having a useful front desk on any day.
+- **Consequence:** `npm run seed` wipes and rebuilds the demo data; booking counts can vary slightly by date.
 
-- **Source evidence:** execution guide says `mongodb://localhost:27017/hotel`; database connection notes show `Roomly`; backend screenshot appears to show `DARK`.
-- **Proposed default:** local URI `mongodb://127.0.0.1:27017/hotel` in server `.env.example`.
-- **Status:** proposed. Use the actual configured URI in the final README; never commit real remote credentials.
+### 2.11 Single-service deployment
+- **Decision:** one Render free web service serves the API and the built React app; MongoDB Atlas M0 provides the database.
+- **Why:** simplest free deployment with one origin (no CORS, no separate static host), and the Express app already serves `client/dist`.
+- **Consequence:** free instance sleeps when idle; the first request can be slow. Freebuff Sites cannot host Node/Mongo, so it is not used.
 
-### D-06 — User role field and admin registration
+### 2.12 Client state and styling
+- **Decision:** no Redux or data-fetching library; local state plus two small contexts (auth, toasts). Custom CSS instead of Bootstrap/MDB.
+- **Why:** fewer dependencies, full control over the visual design, and the app's data needs are simple.
+- **Consequence:** each page handles its own loading and error states; shared UI lives in `components/ui.jsx`.
 
-- **Source evidence:** the User entity uses `type`; feature/user-flow instructions mention a required User Type selector with `Admin/Ordinary`; backend screenshot includes a role-like field, and other text says Admin/Customer.
-- **Security constraint:** public signup must not grant administrator privileges solely because the client posts `type: "admin"`.
-- **Proposed implementation:** canonical field `role`, values `admin` and `customer`; public registration creates a customer by default. A trusted seed/provisioning method creates the admin account. If the course evaluator requires a visible selector, preserve the field visually only after owner review and ensure the backend still does not trust an arbitrary admin choice.
-- **Status:** **Implemented (Phase 2-P3, 2026-10-20).** `client/src/pages/Register.jsx` now displays a visible "Account Type" radio selector with Customer/Ordinary and Admin options, as required by the PRD and source user-flow documents. Selecting Admin shows an informational disclaimer explaining that public registration cannot grant administrative privileges. The `userType` field is included in the `POST /SignUp` request body (Option B — explicit and testable). `server/controllers/authController.js` enforces `role: 'customer'` unconditionally and ignores any client-supplied `role`, `userType`, or `type` field. Three dedicated server-integration tests verify this security boundary: (1) `userType: "admin"` in body creates a customer account, (2) `role: "admin"` in body creates a customer account, (3) normal customer registration with `userType: "customer"` continues to work. The existing combined privilege-escalation test also covers this boundary. No backend schema changes were required.
+## 3. Conflicts and how they were resolved
 
-### D-07 — User profile fields
+| Conflict | Resolution |
+|---|---|
+| Old README and documents claimed features (payments, PDF, emails, admin) that did not exist | Deleted old docs and rewrote README and `DOCUMENTS/` to describe only what works |
+| "Real hotel data" vs copyright and affiliation | Real names/areas/addresses from public sources only; sample rooms, rates, photos, ratings and descriptions; disclaimers everywhere |
+| "Working payment" vs no gateway/keys | Simulated demo payment with clear labels; no card fields in UI or database |
+| Double-booking prevention vs free MongoDB tier (no transactions on standalone/M0) | Atomic single-document conditional update on the room document |
+| Guest cancellation vs front-desk control | Guests can cancel online only before the check-in day; staff can cancel pending/confirmed bookings any time before check-in |
+| Check-in of a dirty room | Blocked with a clear message; staff can mark the room clean on the board or pick another free clean room; seed keeps the demo arrival room clean |
+| Maintenance on a room with future bookings | Blocked; staff must move or cancel bookings first |
+| Occupancy denominator with maintenance rooms | All physical rooms count; documented in reports notes |
+| Staff accounts for all hotels vs demo simplicity | Only the flagship hotel has staff accounts in the seed; other hotels are public listings only |
+| Free hosting limits vs always-on demo | Render free service accepted with cold-start note; seed anchors make the demo useful whenever it is opened |
 
-- **Source evidence:** ER diagram lists `name`, `email`, `password`, `c_password`, `phone`, `type`; embedded schema screenshot includes fields that appear to include `number`, `email`, `password`, `gender`, `age`, `role` (the text is low resolution); feature list asks for name, email, password, phone and user type.
-- **Proposed default:** use hotel-specific requirements: `name`, `email`, password hash, `phone`, and role. Confirm whether `gender` or `age` are actually required before implementing; they are not required by the feature/user-flow list.
-- **Status:** proposed.
+## 4. Open items
 
-### D-08 — Room attributes and inventory semantics
-
-- **Source evidence:** Room includes `roomNumber`, `description`, `photos`, `type`, `rent`, `count`, and `currentBookings`; Roomly/user-flow text describes bookings by arrival/departure dates.
-- **Ambiguity:** `count` may mean number of available units for a room type, while `roomNumber` suggests a physical room record. Overlap rules differ for these two models.
-- **Proposed default:** for an MVP, model the available room data clearly and enforce date-overlap checks. Decide whether each record is a physical room or a room type with quantity before finalizing the schema.
-- **Status:** material modeling decision; inspect requirements/ask owner if one exact semantics must be reproduced.
-
-### D-09 — Booking date and amount fields
-
-- **Source evidence:** source uses `fromdate`, `todate`, `totaldays`, `totalAmount`; naming/style differs in other examples.
-- **Proposed default:** use camelCase internally (`fromDate`, `toDate`, `totalDays`, `totalAmount`) and ensure API/UI are consistent. Calculate duration and amount on the server.
-- **Status:** proposed; visible behavior must match source labels.
-
-### D-10 — API route names
-
-- **Source evidence:** user-flow calls `POST /SignUp`, `POST /Login`, mentions `GetRooms`, and specifies `POST /cancelbooking`. Backend screenshot includes generic `/user` and `/reports` mounts. Some route method/leading-slash details are not explicit.
-- **Proposed default:** preserve `/SignUp`, `/Login`, and `/cancelbooking` in the implementation; resolve exact method/path for room list in code and document it. Do not create a reports feature only because a generic screenshot includes it. New routes needed for admin APIs should be documented as proposals.
-- **Status:** proposed.
-
-### D-11 — UI libraries
-
-- **Source evidence:** frontend notes list React, Bootstrap, Material UI, Axios, Ant Design, `mdb-react-ui-kit`, and `react-bootstrap`. The feature doc specifically names MDBTabs and a gradient navbar.
-- **Proposed default:** use React/Vite, Axios, and one primary UI/styling approach; use MDBTabs if it can be installed and built reliably because it is explicitly named for the admin interface. Do not pull in every listed library unless the source requires the component.
-- **Status:** proposed implementation simplification; preserve the documented tabs and appearance.
-
-### D-12 — Payment and CardDetails
-
-- **Source evidence:** product overview mentions payment processing; role description says a user needs to pay; ER diagram lists raw card fields.
-- **Security constraint:** never save raw card number or CVV in the application's database/logs.
-- **Proposed default:** provide a simulated payment confirmation for course demonstration unless a specific real provider is required. Record safe payment status/reference only.
-- **Status:** recommended safety adaptation; obtain owner confirmation if real payment is part of the course rubric.
-
-### D-13 — Generic copied material
-
-- **Source evidence:** frontend instructions contain students/instructors/courses/products/orders, and overview hardware text mentions patient/admin/doctor.
-- **Interpretation:** these appear to be copied generic setup examples and conflict with the hotel-specific scope.
-- **Proposed default:** do not implement these unrelated entities/routes. Use hotel-specific User, Room, Booking and the defined dashboard features.
-- **Status:** recommended based on repeated hotel-specific materials.
-
-## 4. Must-confirm decisions before final build
-
-1. Confirm display name: HotelPro (recommended) or Roomly.
-2. ~~Confirm whether the registration UI must visibly show an Admin/Ordinary type selector.~~ **Resolved (Phase 2-P3):** selector is implemented. Regardless, backend must not trust a public role field to grant admin permissions — enforced.
-3. Confirm room inventory meaning: one record per physical room or one record per room type with `count` inventory.
-4. Confirm if the course explicitly requires real payment integration or simulated payment is acceptable.
-
-For all other inconsistencies, the proposed default can be used if the owner does not have a stricter rubric requirement. Update this register when a decision is made; do not delete the source evidence.
+- Live deployment needs the owner's MongoDB Atlas and Render accounts (see `SETUP_AND_DEVELOPMENT_GUIDE.md`).
+- No automated browser tests are committed; the main flows were checked manually.
+- Possible future work: email confirmations, PDF invoices on the server, multi-room bookings, guest password reset, staff accounts for more hotels, and hotel management screens.

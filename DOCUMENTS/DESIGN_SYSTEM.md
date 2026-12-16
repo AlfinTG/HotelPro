@@ -1,91 +1,101 @@
-# Design System and UI Reference
+# Design system
 
-## 1. Source of design truth
+The client uses one hand-written stylesheet (`client/src/styles.css`) and a small set of shared React components. Bootstrap and the old MDB React UI kit were removed. Icons come from `lucide-react`; charts from `recharts`.
 
-The `OUTPUT SCREENSHORTS.docx` contains low-resolution images embedded in the Skill Wallet workspace. These are the available visual references; the source documents do not provide a complete design-system specification with exact pixel values, fonts or a color palette. Therefore the rules below separate observed UI patterns from proposed consistency rules.
+## 1. Look and feel
 
-The original reference images are preserved under `reference-assets/output-screenshots/`. Review them directly before design changes. They are blurry workspace/document captures, not clean source design files.
+- **Mood:** warm, editorial, trustworthy. Cream paper background, deep forest-green ink, terracotta accent, muted gold highlights.
+- **Type:** `Fraunces` (serif, display) for headings, prices and big numbers; `Inter` (sans) for body, labels and controls. Both load from Google Fonts in `client/index.html` with system fallbacks.
+- **Shape:** rounded cards (14px radius, 22px for hero panels), thin warm-grey borders, soft shadows. No heavy gradients except the dark offer cards and the staff call-to-action panel.
 
-## 2. Observed page structure
+### Colour tokens (`:root`)
 
-- User registration and login pages with form fields and prominent primary actions.
-- Customer dashboard containing a room card with an image, details and a booking action.
-- Admin dashboard with a colored horizontal/tab header and multiple data views.
-- Booking view using cards with visually distinct status badges.
-- All Rooms view using a table of room records and availability/status values.
-- Add Room view using a labeled form.
-- All Users view using a table.
+| Token | Value | Use |
+|---|---|---|
+| `--ink` | `#14261f` | Primary text, dark surfaces, default buttons |
+| `--ink-soft` | `#31453c` | Secondary text |
+| `--paper` | `#faf7f1` | Page background |
+| `--paper-2` | `#f3eee4` | Soft panels, hover backgrounds |
+| `--card` | `#ffffff` | Cards and panels |
+| `--accent` | `#c4552b` | Primary actions, eyebrow labels, focus rings |
+| `--accent-dark` | `#a3411c` | Hover state |
+| `--accent-soft` | `#fbe9df` | Avatar background, accent badges |
+| `--gold` | `#b8862f` | Highlights, chart bars |
+| `--green` | `#1f6f4a` | Success, clean, confirmed/paid states |
+| `--red` | `#b3402f` | Errors, danger buttons, cancelled/maintenance |
+| `--amber` | `#9a6414` | Warnings, pending, dirty |
+| `--blue` | `#28587b` | Info, occupied, checked-in states |
+| `--muted` | `#66736c` | Helper text |
+| `--line`, `--line-strong` | `#e6dfd3`, `#d5ccbd` | Borders and dividers |
 
-The architecture/feature document specifies `MDBTabs` for admin tab navigation and describes a gradient navbar. The reference screenshots show a strong blue/purple accent area. Exact color tokens and typography are not defined in the source.
+Status tones are consistent across the site: pending = amber, confirmed = blue, checked in = green, checked out = dark, cancelled = red; clean = green, dirty = amber, occupied = blue, maintenance = red.
 
-## 3. Proposed visual rules
+## 2. Layout
 
-These are implementation suggestions to create consistency; they are not claims about exact colors/fonts in the original screenshots.
+- `.container` is 1180px wide with 20px side padding; `.container-narrow` is 920px for account, invoice and auth pages.
+- `.page` gives vertical rhythm (36px top, 64px bottom; reduced on small screens).
+- Public pages: demo strip → sticky header → main → dark footer.
+- Hotel detail, room detail, checkout and walk-in use `.detail-layout` (content + 330px sticky sidebar). Below 1040px the sidebar moves above the content.
+- Staff console: `.staff-shell` with a 236px dark sidebar on wide screens and a horizontally scrolling pill navigation on narrow screens (≤ 1040px). The pill row also holds "Public site" and "Sign out".
 
-- Use a clean, hospitality-oriented interface with room photography, readable typography, and restrained blue/purple accents aligned with the screenshot.
-- Use one spacing scale and consistent card, input, button and table styling.
-- Keep the home page visually welcoming and make the room booking call to action obvious.
-- Keep admin views dense enough for tables but avoid cramped cells or unreadable labels.
-- Use clear status chips for Active and Cancelled; color must be accompanied by text, not color alone.
-- Prefer reusable components: Navbar, Footer, RoomCard, FormField, BookingCard/BookingRow, StatusBadge, ProtectedRoute, AdminTabs, EmptyState and ErrorMessage where useful.
-- Keep mobile navigation and forms usable without horizontal overflow.
-- Use supplied room screenshots/photos only when present/authorized. If seed image URLs are used, make clear they are demo images and ensure broken images have a fallback.
+## 3. Components
 
-## 4. Screen inventory
+### Shared (`components/ui.jsx`)
+- **Spinner / PageLoader** — inline spinner (light variant for coloured buttons) and centred page loader with a label.
+- **EmptyState** — icon, title, text and optional action; used for no results, no bookings, no guests, etc.
+- **ErrorNote** — red notice with `role="alert"`.
+- **Modal** — backdrop with Escape and backdrop-click close, fixed header and footer, scrollable body, optional wide variant (760px). Used for staff booking actions, guest detail, room type/offer/room forms and maintenance.
+- **Field** — label, control, hint and error text.
+- **StatusBadge** — booking status pill with the shared tone map.
+- **DemoNote** — dashed amber note used to label sample data.
+- **PageHead** — eyebrow, title, text and actions.
+- **PriceBreakdown** — per-night lines (date, base rate, discount, GST rate, night total), room subtotal, offer discount, GST line and bold total. Works with or without per-night lines.
 
-### Public Home
-- Navigation to Home, Login and Sign Up.
-- Hero/room highlights carousel.
-- About section.
-- Room preview cards.
+### Layout and navigation
+- **SiteLayout** — demo strip (always visible), brand mark, desktop links, mobile menu toggle, user chip with initials, sign out, footer with "Honest notes".
+- **StaffLayout** — hotel name and area loaded from the front-desk endpoint, icon navigation, current user block, sign out.
+- **AccountNav** — guest account card and links (My bookings, Profile & password, Browse hotels).
+- **SearchBar** — check-in, check-out, adults, children, area; validates dates before submitting.
+- **HotelCard** — 4:3 sample photo with demo rating pill, name, area, two-line description, first three amenities, "from" price.
+- **StaffBookingModal** — booking summary, room selector for pending/confirmed bookings, price breakdown, history timeline, cancel panel with reason, and status-specific footer actions.
 
-### Registration
-Source fields: name, email, password, confirm password, phone, user type. The role-selection security conflict is pending review in `DECISIONS_AND_CONFLICTS.md`.
+### Buttons
+`.btn` base with variants `btn-primary` (terracotta), `btn-outline`, `btn-ghost`, `btn-danger`, sizes `btn-sm`, `btn-lg`, `btn-block`, plus `btn-link`. Disabled buttons fade and show `not-allowed`.
 
-### Login
-- Email and password.
-- Visible success/failure feedback.
-- Role-appropriate dashboard redirect.
+### Forms
+Inputs and selects share one style: white background, 10px radius, warm border, terracotta focus ring. `.form-grid` is a two-column grid that collapses to one column on phones; `.span-2` spans both columns. `.radio-card` is used for offers and payment options with a selected state. `.checkbox-row` is used for check-in-now and active flags.
 
-### Customer Dashboard
-- Personalized greeting.
-- Rooms / My Bookings / Logout navigation.
-- Room cards with type, price, details, image and booking action.
+### Data display
+- `.panel` for staff sections, `.card` for public cards, `.soft-panel` for inset blocks.
+- `table.data` for staff tables inside `.table-wrap` (horizontal scroll on small screens).
+- `.tabs button` for tab bars (bookings, front desk, rooms & rates, reports).
+- `.board-grid` with `.board-col` and `.room-tile` for the room board (4 columns → 2 → 1).
+- `.timeline` for booking history.
+- `.stat-grid` and `.stat-card` for summary numbers.
+- `.invoice-sheet` for the printable invoice; `@media print` hides the header, footer, demo strip, account nav, toasts and buttons.
 
-### Booking selection/form
-- Arrival/from and departure/to date selection.
-- Room/price information and total.
-- Clear unavailable/invalid-date messages.
-- Simulated payment/confirmation unless the owner approves a provider integration.
+## 4. Feedback and states
 
-### My Bookings
-- Booking ID, room type, date range, total amount, phone, status.
-- Cancel button for eligible bookings.
+- **Toasts** (bottom right, 4.2s) for successful actions and action errors.
+- **Inline notices**: `.notice-error`, `.notice-success`, `.notice-info`, `.notice-warn`.
+- **Loading**: skeleton cards on home/hotel list, spinners in buttons and page loaders elsewhere.
+- **Empty**: every list has a helpful empty state, often with the next action.
+- **Demo labelling**: demo strip on public pages, `DemoNote` on hotel/room/checkout/booking/invoice, "demo" wording on ratings, payments and invoices.
 
-### Admin Dashboard
-- Greeting and logout.
-- Four tabs: All Bookings, All Rooms, Add Room, All Users.
-- Booking status cards/table; room inventory table; Add Room form; users table.
+## 5. Responsive behaviour
 
-## 5. Interaction states
+| Breakpoint | Changes |
+|---|---|
+| ≤ 1040px | Hotel grid 2 columns; search panel 3 columns; detail layouts single column with sidebar first; room board 2 columns; staff sidebar hidden, pill nav shown |
+| ≤ 860px | Hero single column with smaller media; hotel list filters move above results; account nav becomes a horizontal row; hotel hero shows one photo; steps and staff CTA single column; public nav collapses into a menu; footer single column; room rows stack |
+| ≤ 620px | Hotel grid single column; search panel 2 columns; form grids single column; room board single column; booking cards stack; invoice padding reduced; modal backdrop padding reduced |
 
-All data-driven screens should consider: initial loading, loaded data, empty list, validation error, server/API error, unauthorized access, and success feedback. Buttons should show disabled/pending states while an operation is in progress. Errors should explain a corrective action where possible.
+## 6. Accessibility choices
 
-## 6. Accessibility and responsive behavior
-
-- Give every input a visible label.
-- Keep keyboard focus visible.
-- Make button/link targets distinguishable and navigable.
-- Maintain readable contrast and text sizes.
-- Use table headers for data tables.
-- Use status text along with color.
-- Test around 375px mobile width and desktop. These viewport values are proposed verification points, not source requirements.
-
-## 7. Visual acceptance checklist
-
-- [ ] Layout resembles the supplied reference areas without inventing unrelated screens.
-- [ ] Admin tab names and page purposes match the documentation.
-- [ ] Room cards show image, type, price and relevant details.
-- [ ] Booking state is clear and consistent across dashboard/history.
-- [ ] Forms are labelled, validated and readable on mobile.
-- [ ] No fake metrics or controls that do nothing.
+- Semantic landmarks (`header`, `nav`, `main`, `footer`, `aside`), labelled form controls (`label htmlFor`), `aria-label` on icon-only buttons and navigation regions.
+- Visible focus ring (`:focus-visible`) in accent colour.
+- Modals use `role="dialog"`, `aria-modal`, a label and Escape to close.
+- Toasts use `aria-live="polite"`; errors use `role="alert"`.
+- Status is never shown by colour alone: badges include text labels.
+- Tables have header cells; charts are paired with the same numbers in tables.
+- Motion is limited to short hover/transition effects; no auto-playing animation.
