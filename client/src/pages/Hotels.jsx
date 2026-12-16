@@ -29,6 +29,7 @@ export default function Hotels() {
   const [hotels, setHotels] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const today = todayISTClient();
   const checkIn = params.get('checkIn') || '';
@@ -107,6 +108,14 @@ export default function Hotels() {
   const area = params.get('area') || '';
   const hasFilters = ['area', 'maxPrice', 'roomType', 'amenities', 'minRating'].some((k) => params.get(k));
 
+  const PRICE_LABEL = (v) => (PRICE_OPTIONS.find((o) => o.value === v) || {}).label || v;
+  const activeChips = [];
+  if (area) activeChips.push({ key: 'area', label: `Area: ${area}`, onRemove: () => updateParam('area', '') });
+  if (params.get('maxPrice')) activeChips.push({ key: 'maxPrice', label: PRICE_LABEL(params.get('maxPrice')), onRemove: () => updateParam('maxPrice', '') });
+  if (params.get('roomType')) activeChips.push({ key: 'roomType', label: `Room: ${params.get('roomType')}`, onRemove: () => updateParam('roomType', '') });
+  if (params.get('minRating')) activeChips.push({ key: 'minRating', label: `Rating ${params.get('minRating')}+`, onRemove: () => updateParam('minRating', '') });
+  selectedAmenities.forEach((a) => activeChips.push({ key: `amenity-${a}`, label: a, onRemove: () => toggleAmenity(a) }));
+
   return (
     <div className="page">
       <div className="container">
@@ -139,7 +148,11 @@ export default function Hotels() {
         </div>
 
         <div className="list-layout">
-          <aside className="filters" aria-label="Hotel filters">
+          <button type="button" className="btn btn-outline filters-toggle" onClick={() => setFiltersOpen((o) => !o)} style={{ marginBottom: 12, width: '100%' }}>
+            <SlidersHorizontal size={15} /> {filtersOpen ? 'Hide filters' : 'Filters'}
+            {hasFilters && <span className="badge badge-accent" style={{ marginLeft: 6 }}>{activeChips.length}</span>}
+          </button>
+          <aside className={`filters filters-panel ${filtersOpen ? 'open' : ''}`} aria-label="Hotel filters">
             <div className="card filter-card stack">
               <div className="row-between">
                 <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
@@ -147,7 +160,7 @@ export default function Hotels() {
                 </strong>
                 {hasFilters && (
                   <button type="button" className="btn-link" onClick={clearFilters}>
-                    Clear
+                    Clear all
                   </button>
                 )}
               </div>
@@ -201,6 +214,15 @@ export default function Hotels() {
                   ))}
                 </div>
               </div>
+
+              <div className="row" style={{ gap: 8, marginTop: 4 }}>
+                <button type="button" className="btn btn-primary btn-sm" style={{ flex: 1 }} onClick={() => setFiltersOpen(false)}>
+                  Apply
+                </button>
+                <button type="button" className="btn btn-outline btn-sm" style={{ flex: 1 }} onClick={() => { clearFilters(); setFiltersOpen(false); }}>
+                  Clear
+                </button>
+              </div>
             </div>
           </aside>
 
@@ -220,12 +242,12 @@ export default function Hotels() {
               </div>
             </div>
 
-            {selectedAmenities.length > 0 && (
+            {activeChips.length > 0 && (
               <div className="chip-row" style={{ marginBottom: 14 }}>
-                {selectedAmenities.map((a) => (
-                  <span className="chip" key={a}>
-                    {a}
-                    <button type="button" onClick={() => toggleAmenity(a)} aria-label={`Remove ${a}`}>
+                {activeChips.map((c) => (
+                  <span className="chip" key={c.key}>
+                    {c.label}
+                    <button type="button" onClick={c.onRemove} aria-label={`Remove ${c.label}`}>
                       <X size={12} />
                     </button>
                   </span>

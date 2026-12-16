@@ -113,11 +113,11 @@ export default function Reports() {
 
       <form className="panel" onSubmit={apply} style={{ marginBottom: 16 }}>
         <div className="row" style={{ alignItems: 'flex-end' }}>
-          <div className="field" style={{ width: 170 }}>
+          <div className="field" style={{ minWidth: 140, flex: 1 }}>
             <label htmlFor="rep-from">From (night of)</label>
             <input id="rep-from" type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} />
           </div>
-          <div className="field" style={{ width: 170 }}>
+          <div className="field" style={{ minWidth: 140, flex: 1 }}>
             <label htmlFor="rep-to">To (night of)</label>
             <input id="rep-to" type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} />
           </div>
@@ -148,7 +148,7 @@ export default function Reports() {
             <Stat label="Rooms / nights" value={`${summary.totalRooms} · ${summary.totalNights}`} sub="All physical rooms count for occupancy" />
           </div>
 
-          <div className="grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}>
+          <div className="grid-2">
             <section className="panel">
               <div className="panel-head">
                 <h3>Room revenue by month</h3>
@@ -208,14 +208,14 @@ export default function Reports() {
                 <tbody>
                   {monthly.map((m) => (
                     <tr key={m.month}>
-                      <td><strong>{m.label}</strong></td>
-                      <td style={{ textAlign: 'right' }}>{formatNumber(m.soldRoomNights)}</td>
-                      <td style={{ textAlign: 'right' }}>{formatNumber(m.availableRoomNights)}</td>
-                      <td style={{ textAlign: 'right' }}>{m.occupancyRate}%</td>
-                      <td style={{ textAlign: 'right' }}>{formatINR(m.roomRevenue)}</td>
-                      <td style={{ textAlign: 'right' }}>{formatINR(m.adr)}</td>
-                      <td style={{ textAlign: 'right' }}>{formatINR(m.taxCollected)}</td>
-                      <td style={{ textAlign: 'right' }}>{formatINR(m.totalBilled)}</td>
+                      <td data-label="Month"><strong>{m.label}</strong></td>
+                      <td data-label="Sold nights" style={{ textAlign: 'right' }}>{formatNumber(m.soldRoomNights)}</td>
+                      <td data-label="Available" style={{ textAlign: 'right' }}>{formatNumber(m.availableRoomNights)}</td>
+                      <td data-label="Occupancy" style={{ textAlign: 'right' }}>{m.occupancyRate}%</td>
+                      <td data-label="Room revenue" style={{ textAlign: 'right' }}>{formatINR(m.roomRevenue)}</td>
+                      <td data-label="ADR" style={{ textAlign: 'right' }}>{formatINR(m.adr)}</td>
+                      <td data-label="GST" style={{ textAlign: 'right' }}>{formatINR(m.taxCollected)}</td>
+                      <td data-label="Total billed" style={{ textAlign: 'right' }}>{formatINR(m.totalBilled)}</td>
                     </tr>
                   ))}
                 </tbody>

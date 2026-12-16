@@ -34,24 +34,24 @@ function BookingRows({ bookings, emptyText, onOpen, actionLabel }) {
         <tbody>
           {bookings.map((b) => (
             <tr key={b.id}>
-              <td>
+              <td data-label="Guest">
                 <strong>{b.guest.name}</strong>
                 <div className="tiny muted">{b.guest.phone}</div>
               </td>
-              <td className="mono">{b.reference}</td>
-              <td>
+              <td data-label="Reference" className="mono">{b.reference}</td>
+              <td data-label="Room">
                 {b.roomType.name}
                 {b.room ? ` · ${b.room.roomNumber}` : ''}
               </td>
-              <td>
+              <td data-label="Dates">
                 {formatDate(b.checkIn)} → {formatDate(b.checkOut)}
                 <div className="tiny muted">{b.nights} night{b.nights > 1 ? 's' : ''} · {b.adults + b.children} guest{b.adults + b.children > 1 ? 's' : ''}</div>
               </td>
-              <td>
+              <td data-label="Status">
                 <StatusBadge status={b.status} />
                 <div className="tiny muted" style={{ marginTop: 3 }}>{paymentStatusLabel(b.payment.status)} · {formatINR(b.price.total)}</div>
               </td>
-              <td style={{ textAlign: 'right' }}>
+              <td data-label="Actions" style={{ textAlign: 'right' }}>
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => onOpen(b.id)}>
                   {actionLabel}
                 </button>
@@ -121,6 +121,15 @@ export default function FrontDesk() {
         <Stat label="Departures due" value={departures.length} sub="Checked in, checkout today or earlier" tone="var(--accent)" />
         <Stat label="Pending bookings" value={pending.length} sub="Held until confirmed at the desk" tone="var(--amber)" />
         <Stat label="Free clean rooms" value={summary.freeCleanRooms} sub="Clean, not in maintenance, no hold" tone="var(--gold)" />
+      </div>
+
+      <div className="row" style={{ gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+        <span className="tiny muted" style={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.07em' }}>Status legend:</span>
+        <span className="badge badge-green">Confirmed</span>
+        <span className="badge badge-blue">Checked in</span>
+        <span className="badge badge-amber">Pending</span>
+        <span className="badge badge-red">Cancelled</span>
+        <span className="badge">Checked out</span>
       </div>
 
       <section className="panel">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Menu, X as XIcon } from 'lucide-react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   CalendarDays,
@@ -31,6 +32,7 @@ export default function StaffLayout() {
   const { user, logout, isAdmin } = useAuth();
   const navigate = useNavigate();
   const [hotel, setHotel] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -93,17 +95,50 @@ export default function StaffLayout() {
       </aside>
 
       <div className="staff-main">
-        <nav className="staff-mobile-nav" aria-label="Hotel desk navigation (mobile)">
-          {items.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => (isActive ? 'active' : '')}>
-              {item.label}
-            </NavLink>
-          ))}
-          <Link to="/">Public site</Link>
-          <button type="button" onClick={handleLogout}>Sign out</button>
-        </nav>
+        <div className="staff-mobile-topbar" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <span className="brand-mark" style={{ background: 'var(--ink)', color: '#f4c27a' }}>H</span>
+            <div style={{ minWidth: 0, lineHeight: 1.2 }}>
+              <strong style={{ display: 'block', fontSize: '0.95rem', color: 'var(--ink)' }}>{hotel ? hotel.name : 'HotelPro'}</strong>
+              <span className="tiny muted">Hotel desk · {user.role === 'admin' ? 'Admin' : 'Staff'}</span>
+            </div>
+          </div>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => setMenuOpen(true)} aria-label="Open menu">
+            <Menu size={16} /> Menu
+          </button>
+        </div>
         <Outlet />
       </div>
+
+      {menuOpen && (
+        <div className="staff-mobile-menu open" onClick={() => setMenuOpen(false)}>
+          <div className="staff-mobile-menu-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="menu-user">
+              <div className="row" style={{ gap: 10 }}>
+                <span className="avatar">{initials(user.name)}</span>
+                <div style={{ lineHeight: 1.3 }}>
+                  <strong style={{ display: 'block', fontSize: '0.9rem' }}>{user.name}</strong>
+                  <span className="tiny muted">{user.role === 'admin' ? 'Hotel admin' : 'Hotel staff'} · {hotel ? hotel.area : ''}, Indore</span>
+                </div>
+              </div>
+            </div>
+            {items.map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => (isActive ? 'active' : '')} onClick={() => setMenuOpen(false)}>
+                <item.icon size={17} /> {item.label}
+              </NavLink>
+            ))}
+            <Link to="/" onClick={() => setMenuOpen(false)}>
+              <ExternalLink size={15} /> View public site
+            </Link>
+            <button type="button" onClick={() => { setMenuOpen(false); handleLogout(); }}>
+              <LogOut size={15} /> Sign out
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMenuOpen(false)} style={{ marginTop: 6 }}>
+              <XIcon size={15} /> Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

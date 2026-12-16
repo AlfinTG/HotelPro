@@ -842,12 +842,17 @@ small {
 .amenity-check {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.86rem;
-  padding: 3px 0;
+  gap: 10px;
+  font-size: 0.88rem;
+  padding: 6px 0;
   cursor: pointer;
+  line-height: 1.3;
 }
 .amenity-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: none;
   accent-color: var(--accent);
 }
 .results-head {
@@ -1300,6 +1305,10 @@ table.data th {
   padding: 8px 10px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 2;
 }
 table.data td {
   padding: 10px;
@@ -1374,6 +1383,14 @@ table.data tr:hover td {
 .chart-box {
   width: 100%;
   height: 260px;
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.staff-filters {
+  grid-template-columns: 1.4fr 1fr 1fr 1fr auto auto;
 }
 .report-notes {
   font-size: 0.8rem;
@@ -1579,6 +1596,162 @@ table.data tr:hover td {
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+}
+
+/* Responsive tables -> cards on phone */
+@media (max-width: 620px) {
+  .table-wrap table.data,
+  .table-wrap table.data thead,
+  .table-wrap table.data tbody,
+  .table-wrap table.data tr,
+  .table-wrap table.data td {
+    display: block;
+    width: 100%;
+  }
+  .table-wrap table.data thead {
+    display: none;
+  }
+  .table-wrap table.data tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .table-wrap table.data tr {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+    padding: 10px 12px;
+    box-shadow: var(--shadow-sm);
+  }
+  .table-wrap table.data td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    border: none;
+    font-size: 0.86rem;
+  }
+  .table-wrap table.data td::before {
+    content: attr(data-label);
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    flex: 0 0 auto;
+    max-width: 45%;
+    white-space: nowrap;
+  }
+  .table-wrap table.data td:empty {
+    display: none;
+  }
+  /* Full-width touch-sized controls on phone */
+  .field input,
+  .field select,
+  .field textarea,
+  .input {
+    font-size: 1rem;
+    min-height: 44px;
+    padding: 11px 12px;
+  }
+  .field select {
+    width: 100% !important;
+  }
+  /* Filters panel toggle */
+  .filters-toggle {
+    display: inline-flex;
+  }
+  .filters-panel {
+    display: none;
+  }
+  .filters-panel.open {
+    display: flex;
+  }
+  /* Staff users: cards on phone */
+  .staff-users-table {
+    display: none;
+  }
+  .staff-users-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  /* Mobile top bar + menu */
+  .staff-mobile-topbar {
+    display: flex;
+  }
+  .staff-mobile-menu {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(15, 25, 21, 0.55);
+    display: none;
+  }
+  .staff-mobile-menu.open {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .staff-mobile-menu-panel {
+    width: 100%;
+    max-width: 420px;
+    background: #fff;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding: 18px;
+    max-height: 85vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .staff-mobile-menu-panel a,
+  .staff-mobile-menu-panel button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+  }
+  .staff-mobile-menu-panel a.active,
+  .staff-mobile-menu-panel a:hover {
+    background: var(--paper-2);
+  }
+  .staff-mobile-menu-panel .menu-user {
+    padding: 10px 14px 14px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 6px;
+  }
+}
+
+@media (min-width: 621px) {
+  .filters-toggle {
+    display: none;
+  }
+  .filters-panel {
+    display: flex;
+  }
+  .staff-mobile-topbar {
+    display: none;
+  }
+  .staff-mobile-menu {
+    display: none;
+  }
+  .staff-users-cards {
+    display: none;
+  }
+  .staff-users-table {
+    display: block;
   }
 }
 
@@ -1924,6 +2097,12 @@ table.data tr:hover td {
   }
   .booking-item {
     grid-template-columns: 1fr;
+  }
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .staff-filters {
+    grid-template-columns: 1fr !important;
   }
   .booking-item-thumb {
     width: 100%;

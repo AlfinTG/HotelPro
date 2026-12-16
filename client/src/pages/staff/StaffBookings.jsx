@@ -62,7 +62,7 @@ export default function StaffBookings() {
       </div>
 
       <form className="panel" onSubmit={submit} style={{ marginBottom: 16 }}>
-        <div className="search-panel-grid" style={{ gridTemplateColumns: '1.4fr 1fr 1fr 1fr auto auto' }}>
+        <div className="search-panel-grid staff-filters">
           <div className="field span-2-sm">
             <label htmlFor="sb-q">Search</label>
             <input id="sb-q" value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Reference, guest name, email or phone" maxLength={80} />
@@ -119,26 +119,26 @@ export default function StaffBookings() {
               <tbody>
                 {bookings.map((b) => (
                   <tr key={b.id}>
-                    <td>
+                    <td data-label="Reference">
                       <span className="mono">{b.reference}</span>
                       <div className="tiny muted">{b.source === 'walk_in' ? 'Walk-in' : 'Online'}</div>
                     </td>
-                    <td>
+                    <td data-label="Guest">
                       <strong>{b.guest.name}</strong>
                       <div className="tiny muted">{b.guest.phone}</div>
                     </td>
-                    <td>
+                    <td data-label="Room">
                       {b.roomType.name}
                       {b.room ? <div className="tiny muted">Room {b.room.roomNumber}</div> : <div className="tiny muted">Unassigned</div>}
                     </td>
-                    <td>
+                    <td data-label="Stay">
                       {formatDate(b.checkIn)} → {formatDate(b.checkOut)}
                       <div className="tiny muted">{b.nights} night{b.nights > 1 ? 's' : ''}</div>
                     </td>
-                    <td><StatusBadge status={b.status} /></td>
-                    <td>{paymentStatusLabel(b.payment.status)}</td>
-                    <td style={{ textAlign: 'right' }}>{formatINR(b.price.total)}</td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td data-label="Status"><StatusBadge status={b.status} /></td>
+                    <td data-label="Payment">{paymentStatusLabel(b.payment.status)}</td>
+                    <td data-label="Total" style={{ textAlign: 'right' }}>{formatINR(b.price.total)}</td>
+                    <td data-label="Actions" style={{ textAlign: 'right' }}>
                       <button type="button" className="btn btn-outline btn-sm" onClick={() => setOpenId(b.id)}>Manage</button>
                     </td>
                   </tr>

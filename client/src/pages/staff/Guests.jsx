@@ -103,20 +103,20 @@ export default function Guests() {
               <tbody>
                 {guests.map((g) => (
                   <tr key={g.email}>
-                    <td>
+                    <td data-label="Guest">
                       <strong>{g.name}</strong>
                       <div>{g.hasAccount ? <span className="badge badge-blue">Account</span> : <span className="badge">Walk-in / guest</span>}</div>
                     </td>
-                    <td>
+                    <td data-label="Contact">
                       {g.email}
                       <div className="tiny muted">{g.phone}</div>
                     </td>
-                    <td style={{ textAlign: 'right' }}>{g.bookings}</td>
-                    <td style={{ textAlign: 'right' }}>{g.stays}</td>
-                    <td style={{ textAlign: 'right' }}>{g.active}</td>
-                    <td style={{ textAlign: 'right' }}>{formatINR(g.totalSpend)}</td>
-                    <td>{formatDate(g.lastCheckIn)}</td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td data-label="Bookings" style={{ textAlign: 'right' }}>{g.bookings}</td>
+                    <td data-label="Stays" style={{ textAlign: 'right' }}>{g.stays}</td>
+                    <td data-label="Active" style={{ textAlign: 'right' }}>{g.active}</td>
+                    <td data-label="Spend" style={{ textAlign: 'right' }}>{formatINR(g.totalSpend)}</td>
+                    <td data-label="Last check-in">{formatDate(g.lastCheckIn)}</td>
+                    <td data-label="Actions" style={{ textAlign: 'right' }}>
                       <button type="button" className="btn btn-outline btn-sm" onClick={() => openGuest(g.email)}>View</button>
                     </td>
                   </tr>
