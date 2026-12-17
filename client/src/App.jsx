@@ -1,30 +1,32 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import SiteLayout from './components/SiteLayout';
 import StaffLayout from './components/StaffLayout';
 import { ProtectedRoute, StaffRoute } from './components/RouteGuards';
+import { PageLoader } from './components/ui';
 
-import Home from './pages/Home';
-import Hotels from './pages/Hotels';
-import HotelDetail from './pages/HotelDetail';
-import RoomDetail from './pages/RoomDetail';
-import Checkout from './pages/Checkout';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import BookingDetail from './pages/BookingDetail';
-import MyBookings from './pages/MyBookings';
-import InvoicePage from './pages/InvoicePage';
-import Profile from './pages/Profile';
-import NotFound from './pages/NotFound';
+// Pages are split into separate chunks so the first load stays small.
+const Home = lazy(() => import('./pages/Home'));
+const Hotels = lazy(() => import('./pages/Hotels'));
+const HotelDetail = lazy(() => import('./pages/HotelDetail'));
+const RoomDetail = lazy(() => import('./pages/RoomDetail'));
+const Checkout = lazy(() => import('./pages/Checkout'));
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const BookingDetail = lazy(() => import('./pages/BookingDetail'));
+const MyBookings = lazy(() => import('./pages/MyBookings'));
+const InvoicePage = lazy(() => import('./pages/InvoicePage'));
+const Profile = lazy(() => import('./pages/Profile'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
-import FrontDesk from './pages/staff/FrontDesk';
-import RoomBoard from './pages/staff/RoomBoard';
-import WalkIn from './pages/staff/WalkIn';
-import StaffBookings from './pages/staff/StaffBookings';
-import Guests from './pages/staff/Guests';
-import RoomsRates from './pages/staff/RoomsRates';
-import Reports from './pages/staff/Reports';
-import StaffUsers from './pages/staff/StaffUsers';
+const FrontDesk = lazy(() => import('./pages/staff/FrontDesk'));
+const RoomBoard = lazy(() => import('./pages/staff/RoomBoard'));
+const WalkIn = lazy(() => import('./pages/staff/WalkIn'));
+const StaffBookings = lazy(() => import('./pages/staff/StaffBookings'));
+const Guests = lazy(() => import('./pages/staff/Guests'));
+const RoomsRates = lazy(() => import('./pages/staff/RoomsRates'));
+const Reports = lazy(() => import('./pages/staff/Reports'));
+const StaffUsers = lazy(() => import('./pages/staff/StaffUsers'));
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -45,6 +47,7 @@ export default function App() {
   return (
     <>
       <ScrollToTop />
+      <Suspense fallback={<PageLoader label="Loading…" />}>
       <Routes>
         <Route element={<SiteLayout />}>
           <Route path="/" element={<Home />} />
@@ -80,6 +83,7 @@ export default function App() {
           </Route>
         </Route>
       </Routes>
+      </Suspense>
     </>
   );
 }

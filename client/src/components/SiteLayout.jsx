@@ -109,8 +109,20 @@ export default function SiteLayout() {
               <div className="stack-sm">
                 <Link to="/hotels">All hotels in Indore</Link>
                 <Link to="/#offers">Current offers</Link>
-                <Link to="/account/bookings">My bookings</Link>
-                <Link to="/login">Sign in</Link>
+                {isAuthenticated ? (
+                  <>
+                    <Link to="/account/profile">Signed in as {user.name}</Link>
+                    <Link to="/account/bookings">{isStaff ? 'My stays' : 'My bookings'}</Link>
+                    <button type="button" className="footer-link" onClick={handleLogout}>
+                      Sign out
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Link to="/account/bookings">My bookings</Link>
+                    <Link to="/login">Sign in</Link>
+                  </>
+                )}
               </div>
             </div>
             <div>
