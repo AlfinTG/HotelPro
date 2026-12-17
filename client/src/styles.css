@@ -2157,6 +2157,9 @@ table.data tr:hover td {
   .search-panel-grid .span-2-sm {
     grid-column: span 2;
   }
+  .search-panel-grid > .btn {
+    grid-column: 1 / -1;
+  }
   .form-grid {
     grid-template-columns: 1fr;
   }
