@@ -128,7 +128,7 @@ export default function MyBookings() {
                           </div>
                         </div>
 
-                        <div className="row" style={{ justifyContent: 'flex-end' }}>
+                        <div className="row booking-card-actions" style={{ justifyContent: 'flex-end' }}>
                           <Link to={`/account/bookings/${b.id}/invoice`} className="btn btn-ghost btn-sm">
                             <FileText size={15} /> Invoice
                           </Link>

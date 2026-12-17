@@ -112,7 +112,7 @@ export default function Reports() {
       </div>
 
       <form className="panel" onSubmit={apply} style={{ marginBottom: 16 }}>
-        <div className="row" style={{ alignItems: 'flex-end' }}>
+        <div className="row report-filters" style={{ alignItems: 'flex-end' }}>
           <div className="field" style={{ minWidth: 140, flex: 1 }}>
             <label htmlFor="rep-from">From (night of)</label>
             <input id="rep-from" type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} />
@@ -258,12 +258,12 @@ export default function Reports() {
                     <tbody>
                       {byRoomType.map((t) => (
                         <tr key={t.roomTypeId}>
-                          <td><strong>{t.name}</strong></td>
-                          <td style={{ textAlign: 'right' }}>{formatNumber(t.soldRoomNights)}</td>
-                          <td style={{ textAlign: 'right' }}>{formatINR(t.roomRevenue)}</td>
-                          <td style={{ textAlign: 'right' }}>{formatINR(t.adr)}</td>
-                          <td style={{ textAlign: 'right' }}>{formatINR(t.taxCollected)}</td>
-                          <td style={{ textAlign: 'right' }}>{formatINR(t.totalBilled)}</td>
+                          <td data-label="Room type"><strong>{t.name}</strong></td>
+                          <td data-label="Sold room-nights" style={{ textAlign: 'right' }}>{formatNumber(t.soldRoomNights)}</td>
+                          <td data-label="Room revenue" style={{ textAlign: 'right' }}>{formatINR(t.roomRevenue)}</td>
+                          <td data-label="ADR" style={{ textAlign: 'right' }}>{formatINR(t.adr)}</td>
+                          <td data-label="GST" style={{ textAlign: 'right' }}>{formatINR(t.taxCollected)}</td>
+                          <td data-label="Total billed" style={{ textAlign: 'right' }}>{formatINR(t.totalBilled)}</td>
                         </tr>
                       ))}
                     </tbody>

@@ -301,7 +301,7 @@ export default function WalkIn() {
           <ErrorNote message={submitError} />
           <div className="row-between">
             <span className="tiny muted">Prices, offers, taxes and room assignment are handled by the server.</span>
-            <button type="submit" className="btn btn-primary btn-lg" disabled={submitting || !datesValid}>
+            <button type="submit" className="btn btn-primary btn-lg btn-block-sm" disabled={submitting || !datesValid}>
               {submitting ? <Spinner light /> : <CalendarPlus size={17} />} Create walk-in booking
             </button>
           </div>
